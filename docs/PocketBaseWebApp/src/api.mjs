@@ -3,8 +3,6 @@ function normalizeUrl(v) {
   const u=new URL(v.trim());
   if(!["http:","https:"].includes(u.protocol)||u.username||u.password)
     throw Error("Enter a valid http(s) PocketBase URL without credentials.");
-  if(u.protocol==="http:"&&!["localhost","127.0.0.1","[::1]"].includes(u.hostname))
-    throw Error("Use HTTPS for remote PocketBase instances.");
   u.hash="";
   u.search="";
   return u.href.replace(/\/+$/,"");
