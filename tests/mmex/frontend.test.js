@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const modulePath = name => `../../docs/PocketBaseWebApp/src/${name}.mjs`;
+const modulePath = name => `../../PocketBaseWebApp/src/${name}.mjs`;
 const json = value => new Response(JSON.stringify(value), {
   headers: { "content-type": "application/json" }
 });
