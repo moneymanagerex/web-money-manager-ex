@@ -3,6 +3,7 @@ import { api } from "./api.mjs?v=20261123-investments-assets";
 import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261123-investments-assets";
 import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261123-investments-assets";
 import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261123-investments-assets";
+import { ensureBatchEnabled } from "./batch.mjs?v=20261201-batch";
 let resetPreview=null;
 function clearResetPreview() {
   resetPreview=null;
@@ -100,6 +101,8 @@ $("setupForm").addEventListener("submit",async (event) => {
         method: "POST",body: JSON.stringify({ email,password,passwordConfirm: password,verified: true })
       },token);
     }
+    setStatus("setupStatus","Enabling the PocketBase batch API for atomic synchronization…");
+    await ensureBatchEnabled(state.base,token);
     await markSchemaVersion(state.base,token,found.length? collections:undefined,found.length? schema:undefined);
     $("adminPassword").value=$("newUserPassword").value=$("adminEmail").value="";
     showScreen("loginScreen");
@@ -166,6 +169,8 @@ $("resetButton").addEventListener("click",async () => {
     if(userCount===0) {
       await api(state.base,"/api/collections/users/records",{ method: "POST",body: JSON.stringify({ email: firstEmail,password: firstPassword,passwordConfirm: firstPassword,verified: true }) },token);
     }
+    setStatus("resetStatus","Enabling the PocketBase batch API for atomic synchronization…");
+    await ensureBatchEnabled(state.base,token);
     await markSchemaVersion(state.base,token);
     clearResetPreview();
     $("newUserPassword").value="";

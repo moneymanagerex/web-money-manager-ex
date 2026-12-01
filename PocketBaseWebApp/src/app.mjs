@@ -5,7 +5,7 @@ import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261123-investme
 import { requireCompatibleSchema } from "./schema.mjs?v=20261123-investments-assets";
 import { resetCurrencyForm } from "./currencies.mjs?v=20261123-investments-assets";
 import { resetTransactionForm } from "./transactions.mjs?v=20261123-investments-assets";
-import "./setup.mjs?v=20261123-investments-assets";
+import "./setup.mjs?v=20261201-batch";
 initWorkspace();
 async function chooseInstance(value) {
   const base=normalizeUrl(value);

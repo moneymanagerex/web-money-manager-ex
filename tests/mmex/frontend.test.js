@@ -6,6 +6,44 @@ const json = value => new Response(JSON.stringify(value), {
   headers: { "content-type": "application/json" }
 });
 
+test("setup enables batch while preserving existing limits", async t => {
+  const { ensureBatchEnabled } = await import(modulePath("batch"));
+  const batch = { enabled: false, maxRequests: 73, timeout: 8, maxBodySize: 2000000 };
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url, options });
+    if (options.method === "PATCH") Object.assign(batch, JSON.parse(options.body).batch);
+    return json({ batch });
+  });
+  await ensureBatchEnabled("https://example.test", "admin");
+  assert.deepEqual(calls.map(call => call.options.method || "GET"), ["GET", "PATCH", "GET"]);
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    batch: { enabled: true, maxRequests: 73, timeout: 8, maxBodySize: 2000000 }
+  });
+  assert.ok(calls.every(call => call.options.headers.Authorization === "admin"));
+});
+
+test("setup leaves an already enabled batch configuration untouched", async t => {
+  const { ensureBatchEnabled } = await import(modulePath("batch"));
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push(options.method || "GET");
+    return json({ batch: { enabled: true, maxRequests: 12 } });
+  });
+  await ensureBatchEnabled("https://example.test", "admin");
+  assert.deepEqual(calls, ["GET"]);
+});
+
+test("setup reports unconfirmed batch changes", async t => {
+  const { ensureBatchEnabled } = await import(modulePath("batch"));
+  let count = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    if (++count === 3) throw Error("offline");
+    return json({ batch: { enabled: false } });
+  });
+  await assert.rejects(ensureBatchEnabled("https://example.test", "admin"), /may have been enabled.*verification failed/);
+});
+
 test("record loading follows every PocketBase page and keeps sort and filter", async t => {
   const { state } = await import(modulePath("core"));
   const { fetchRecords } = await import(modulePath("api"));

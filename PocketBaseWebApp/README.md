@@ -48,6 +48,11 @@ frontend does not automatically create them there. To set up a fresh instance:
 3. Setup imports the bundled collections when none exist, and optionally
    imports default categories and currencies derived from `tables.sql`. It
    never imports the POC's private sample database. Partial schemas are rejected.
+   It also enables the PocketBase batch API for the entire instance, preserving
+   the configured request count, timeout and body-size limits. This is needed
+   for atomic MMEX desktop split-transaction uploads; review collection access
+   rules and adjust the limits in PocketBase if necessary. Large split groups
+   must fit in one batch and are not split across requests.
 4. Sign in as a regular user. The superuser credentials and token are not saved.
 
 Initialization is not transactional. If an import fails, inspect the partial
