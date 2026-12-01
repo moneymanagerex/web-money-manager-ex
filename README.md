@@ -6,10 +6,10 @@ The application stores its data in a local SQLite database. It does not require 
 
 ## PocketBase WebApp
 
-The separate [PocketBase WebApp](docs/PocketBaseWebApp/) is a static frontend for PocketBase.
+The separate [PocketBase WebApp](PocketBaseWebApp/) is a static frontend for PocketBase.
 It can be self-hosted or published on GitHub Pages; it does not replace the PHP
 WebApp or implement its desktop synchronization protocol. See the
-[setup and deployment guide](docs/PocketBaseWebApp/README.md).
+[setup and deployment guide](PocketBaseWebApp/README.md).
 
 ## Requirements
 
