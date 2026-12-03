@@ -4,7 +4,7 @@ set -eu
 web_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 database_root=${DATABASE_ROOT:-"$web_root/../database"}
 source_dir="$database_root/pocketbase"
-target_dir="$web_root/docs/PocketBaseWebApp"
+target_dir="$web_root/PocketBaseWebApp"
 
 for file in schema-import.json defaults.json; do
   if [ ! -f "$source_dir/$file" ]; then

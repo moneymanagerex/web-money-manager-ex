@@ -17,12 +17,12 @@ Schema administration requires a superuser: use only a frontend you trust.
 
 ## Publishing
 
-The source is `docs/PocketBaseWebApp/`. Commit and push changes under `docs/`.
-In repository Settings → Pages, select **Deploy from a branch**, `master`, and
-`/docs`. The site root redirects to `PocketBaseWebApp/`; no build or generated
-copy is needed.
+The source is `PocketBaseWebApp/` at the repository root. Commit and push
+changes there. In repository Settings → Pages, select **Deploy from a branch**,
+`master`, and `/` (root). The site root redirects to `PocketBaseWebApp/`; no
+build or generated copy is needed.
 
-For self-hosting, serve the contents of `docs/PocketBaseWebApp/` over HTTPS
+For self-hosting, serve the contents of `PocketBaseWebApp/` over HTTPS
 (or HTTP on localhost). Pages does not run PocketBase; the selected server must be
 reachable by the browser and allow requests from the frontend origin.
 When updating modules, change the relevant version queries in the HTML and
