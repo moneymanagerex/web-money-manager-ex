@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261123-investments-assets";
+import { api } from "./api.mjs?v=20261202-split-display";
 
 export async function ensureBatchEnabled(base,token) {
   const settings=await api(base,"/api/settings",{},token);

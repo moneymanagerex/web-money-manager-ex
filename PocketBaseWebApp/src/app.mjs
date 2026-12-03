@@ -1,16 +1,17 @@
 import { state,$,INSTANCE_KEY,showScreen,setView,setStatus,clearWorkspace } from "./core.mjs";
-import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261123-investments-assets";
-import { api,normalizeUrl } from "./api.mjs?v=20261123-investments-assets";
-import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261123-investments-assets";
-import { requireCompatibleSchema } from "./schema.mjs?v=20261123-investments-assets";
-import { resetCurrencyForm } from "./currencies.mjs?v=20261123-investments-assets";
-import { resetTransactionForm } from "./transactions.mjs?v=20261123-investments-assets";
-import "./setup.mjs?v=20261201-batch";
+import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261202-split-display";
+import { api,normalizeUrl } from "./api.mjs?v=20261202-split-display";
+import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261202-split-display";
+import { requireCompatibleSchema } from "./schema.mjs?v=20261202-split-display";
+import { resetCurrencyForm } from "./currencies.mjs?v=20261202-split-display";
+import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261202-split-display";
+import "./setup.mjs?v=20261202-split-display";
 initWorkspace();
 async function chooseInstance(value) {
   const base=normalizeUrl(value);
   await api(base,"/api/health");
   state.base=base;
+  clearSplitExpansion();
   localStorage.setItem(INSTANCE_KEY,base);
   $("instanceUrl").value=base;
   showScreen("loginScreen");

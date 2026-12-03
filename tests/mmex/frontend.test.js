@@ -902,3 +902,189 @@ test("assets account filter excludes orphan assets when a filter is selected", a
     else globalThis.document = previousDocument;
   }
 });
+
+test("split totals use exact decimal math and reject invalid input", async t => {
+  const { sumDecimals, formatDecimal } = await import(modulePath("balances"));
+  assert.equal(formatDecimal(sumDecimals(["0.10", "0.20"])), "0.3");
+  assert.equal(formatDecimal(sumDecimals(["60.00", "40.00"])), "100");
+  assert.throws(() => sumDecimals(["abc"]), /Invalid monetary amount/);
+});
+
+test("split breakdown renders categories, amounts and notes with an honest total check", async t => {
+  const { splitDetailHtml } = await import(modulePath("transactions"));
+  const categories = new Map([["5", { CATEGID: 5, CATEGNAME: "Food & <drinks>" }]]);
+  const transaction = { TRANSAMOUNT: "100.00" };
+  const html = splitDetailHtml(transaction, [
+    { SPLITTRANSID: 1, TRANSID: 7, CATEGID: 5, SPLITTRANSAMOUNT: "60.00", NOTES: "<script>alert(1)</script>" },
+    { SPLITTRANSID: 2, TRANSID: 7, CATEGID: 9, SPLITTRANSAMOUNT: "40.00", NOTES: "" }
+  ], { categoryById: categories, symbol: "$ " });
+  assert.match(html, /Food &amp; &lt;drinks&gt;/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, /Missing category/); assert.match(html, /\(9\)/);
+  assert.match(html, /matches the transaction amount/);
+  assert.match(html, /Total <strong>\$ 100<\/strong>/);
+});
+
+test("split breakdown reports mismatch and unavailable totals honestly", async t => {
+  const { splitDetailHtml } = await import(modulePath("transactions"));
+  const categories = new Map();
+  const html = splitDetailHtml({ TRANSAMOUNT: "100.00" }, [
+    { SPLITTRANSID: 1, TRANSID: 7, CATEGID: 0, SPLITTRANSAMOUNT: "60.00", NOTES: "" },
+    { SPLITTRANSID: 2, TRANSID: 7, CATEGID: 0, SPLITTRANSAMOUNT: "50.00", NOTES: "" }
+  ], { categoryById: categories, symbol: "$ " });
+  assert.match(html, /does not match the transaction amount \(\$ 100\)/);
+  assert.match(html, /Total <strong>\$ 110<\/strong>/);
+  const invalid = splitDetailHtml({ TRANSAMOUNT: "100.00" }, [
+    { SPLITTRANSID: 1, TRANSID: 7, CATEGID: 0, SPLITTRANSAMOUNT: "abc", NOTES: "" }
+  ], { categoryById: categories, symbol: "$ " });
+  assert.match(invalid, /Invalid amount/);
+  assert.match(invalid, /total unavailable/);
+});
+
+test("transactions render split chips and expandable read-only breakdowns", async t => {
+  const { state } = await import(modulePath("core"));
+  const { renderTransactions, toggleSplitRow, clearSplitExpansion } = await import(modulePath("transactions"));
+  const previous = {
+    accounts: state.accounts, transactions: state.transactions, categories: state.categories,
+    payees: state.payees, currencies: state.currencies, baseCurrencyInfo: state.baseCurrencyInfo,
+    protectedTransactions: state.protectedTransactions, splitTransactions: state.splitTransactions
+  };
+  const previousDocument = globalThis.document;
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      const el = {
+        value: "", checked: false, disabled: false, textContent: "", className: "",
+        options: [], _innerHTML: "",
+        addEventListener() {},
+        get innerHTML() { return this._innerHTML; },
+        set innerHTML(html) { this._innerHTML = html; }
+      };
+      elements.set(id, el);
+    }
+    return elements.get(id);
+  };
+  globalThis.document = { getElementById: element, querySelectorAll: () => [] };
+  try {
+    clearSplitExpansion();
+    state.accounts = [{ ACCOUNTID: 1, ACCOUNTNAME: "Checking", ACCOUNTTYPE: "cash", CURRENCYID: 10 }];
+    state.currencies = [{ CURRENCYID: 10, CURRENCYNAME: "USD", CURRENCY_SYMBOL: "$" }];
+    state.categories = [{ CATEGID: 5, CATEGNAME: "Food" }];
+    state.payees = [];
+    state.baseCurrencyInfo = [];
+    state.transactions = [
+      { id: "rec-split", TRANSID: 100, TRANSDATE: "2026-01-15", TRANSCODE: "Withdrawal", STATUS: "", ACCOUNTID: 1, TOACCOUNTID: null, CATEGID: 5, PAYEEID: 0, NOTES: "", TRANSAMOUNT: "100.00", DELETEDTIME: "" },
+      { id: "rec-plain", TRANSID: 101, TRANSDATE: "2026-01-16", TRANSCODE: "Deposit", STATUS: "", ACCOUNTID: 1, TOACCOUNTID: null, CATEGID: 0, PAYEEID: 0, NOTES: "", TRANSAMOUNT: "25.00", DELETEDTIME: "" }
+    ];
+    state.protectedTransactions = new Map([["100", "split"]]);
+    state.splitTransactions = new Map([["100", [
+      { SPLITTRANSID: 1, TRANSID: 100, CATEGID: 5, SPLITTRANSAMOUNT: "60.00", NOTES: "groceries" },
+      { SPLITTRANSID: 2, TRANSID: 100, CATEGID: 99, SPLITTRANSAMOUNT: "40.00", NOTES: "" }
+    ]]]);
+    renderTransactions();
+    let body = element("txBody").innerHTML;
+    assert.match(body, /split-chip/);
+    assert.match(body, /Show splits \(2\)/);
+    assert.doesNotMatch(body, /split-detail/);
+    toggleSplitRow("rec-split");
+    renderTransactions();
+    body = element("txBody").innerHTML;
+    assert.match(body, /split-detail-row/);
+    assert.match(body, /Food/);
+    assert.match(body, /groceries/);
+    assert.match(body, /Missing category/); assert.match(body, /\(99\)/);
+    assert.match(body, /matches the transaction amount/);
+    assert.match(body, /Hide splits/);
+    toggleSplitRow("rec-split");
+    renderTransactions();
+    assert.doesNotMatch(element("txBody").innerHTML, /split-detail-row/);
+  } finally {
+    clearSplitExpansion();
+    state.accounts = previous.accounts;
+    state.transactions = previous.transactions;
+    state.categories = previous.categories;
+    state.payees = previous.payees;
+    state.currencies = previous.currencies;
+    state.baseCurrencyInfo = previous.baseCurrencyInfo;
+    state.protectedTransactions = previous.protectedTransactions;
+    state.splitTransactions = previous.splitTransactions;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
+
+test("split expansion resets when the workspace is cleared or the instance changes", async t => {
+  const { state, clearWorkspace } = await import(modulePath("core"));
+  const { renderTransactions, toggleSplitRow, clearSplitExpansion } = await import(modulePath("transactions"));
+  const previous = {
+    accounts: state.accounts, transactions: state.transactions, categories: state.categories,
+    payees: state.payees, currencies: state.currencies, baseCurrencyInfo: state.baseCurrencyInfo,
+    protectedTransactions: state.protectedTransactions, splitTransactions: state.splitTransactions
+  };
+  const previousDocument = globalThis.document;
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      const el = {
+        value: "", checked: false, disabled: false, textContent: "", className: "",
+        options: [], _innerHTML: "",
+        addEventListener() {},
+        get innerHTML() { return this._innerHTML; },
+        set innerHTML(html) { this._innerHTML = html; }
+      };
+      elements.set(id, el);
+    }
+    return elements.get(id);
+  };
+  globalThis.document = { getElementById: element, querySelectorAll: () => [] };
+  const seedFixture = () => {
+    state.accounts = [{ ACCOUNTID: 1, ACCOUNTNAME: "Checking", ACCOUNTTYPE: "cash", CURRENCYID: 10 }];
+    state.currencies = [{ CURRENCYID: 10, CURRENCYNAME: "USD", CURRENCY_SYMBOL: "$" }];
+    state.categories = [{ CATEGID: 5, CATEGNAME: "Food" }];
+    state.payees = [];
+    state.baseCurrencyInfo = [];
+    state.transactions = [
+      { id: "rec-split", TRANSID: 100, TRANSDATE: "2026-01-15", TRANSCODE: "Withdrawal", STATUS: "", ACCOUNTID: 1, TOACCOUNTID: null, CATEGID: 5, PAYEEID: 0, NOTES: "", TRANSAMOUNT: "100.00", DELETEDTIME: "" }
+    ];
+    state.protectedTransactions = new Map([["100", "split"]]);
+    state.splitTransactions = new Map([["100", [
+      { SPLITTRANSID: 1, TRANSID: 100, CATEGID: 5, SPLITTRANSAMOUNT: "60.00", NOTES: "groceries" },
+      { SPLITTRANSID: 2, TRANSID: 100, CATEGID: 99, SPLITTRANSAMOUNT: "40.00", NOTES: "" }
+    ]]]);
+  };
+  try {
+    clearSplitExpansion();
+    seedFixture();
+    toggleSplitRow("rec-split");
+    renderTransactions();
+    assert.match(element("txBody").innerHTML, /split-detail-row/);
+
+    // Workspace cleared (logout / instance switch): expansion must not survive into the next workspace.
+    clearWorkspace();
+    assert.equal(state.expandedSplitRows.size, 0);
+    seedFixture(); // same record id reused by the new workspace
+    renderTransactions();
+    assert.doesNotMatch(element("txBody").innerHTML, /split-detail-row/);
+
+    // Instance changed: app.mjs resets expansion via the same reset before loading the new workspace.
+    toggleSplitRow("rec-split");
+    renderTransactions();
+    assert.match(element("txBody").innerHTML, /split-detail-row/);
+    clearSplitExpansion();
+    renderTransactions();
+    assert.doesNotMatch(element("txBody").innerHTML, /split-detail-row/);
+    assert.equal(state.expandedSplitRows.size, 0);
+  } finally {
+    state.accounts = previous.accounts;
+    state.transactions = previous.transactions;
+    state.categories = previous.categories;
+    state.payees = previous.payees;
+    state.currencies = previous.currencies;
+    state.baseCurrencyInfo = previous.baseCurrencyInfo;
+    state.protectedTransactions = previous.protectedTransactions;
+    state.splitTransactions = previous.splitTransactions;
+    state.expandedSplitRows = new Set();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});

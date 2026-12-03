@@ -203,8 +203,11 @@ initial balance plus deposits and incoming transfers, minus withdrawals and
 outgoing transfers. Void and deleted transactions and future-dated transactions
 are excluded. Balances use the stored decimal amounts and are not a valuation
 of investment holdings or assets. Invalid or unsupported transaction data is
-reported as unavailable rather than silently omitted. Reconciliation, split
-editing, desktop synchronization and `.mmb` export are not implemented.
+reported as unavailable rather than silently omitted. Transactions with
+splits can be expanded in the Transactions table to show each split’s category,
+amount and notes, with the split total compared against the transaction
+amount; splits remain read-only here. Reconciliation, split editing, desktop
+synchronization and `.mmb` export are not implemented.
 Amounts are stored as PocketBase numbers; inputs that would lose decimal
 precision when converted to a JavaScript number are rejected.
 

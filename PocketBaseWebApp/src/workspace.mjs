@@ -1,13 +1,13 @@
 import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261123-investments-assets";
-import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261123-investments-assets";
-import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261123-investments-assets";
-import { initPayees,renderReferenceData } from "./payees.mjs?v=20261123-investments-assets";
-import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261123-investments-assets";
-import { accountBalance,formatDecimal,transactionAmountParts } from "./balances.mjs?v=20261123-investments-assets";
-import { initInvestments,renderInvestments,loadStockHistory } from "./investments.mjs?v=20261123-investments-assets";
-import { renderAssets,initAssets } from "./assets.mjs?v=20261123-investments-assets";
-import { baseCurrencyId } from "./currencies.mjs?v=20261123-investments-assets";
+import { fetchRecords } from "./api.mjs?v=20261202-split-display";
+import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261202-split-display";
+import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261202-split-display";
+import { initPayees,renderReferenceData } from "./payees.mjs?v=20261202-split-display";
+import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261202-split-display";
+import { accountBalance,formatDecimal,transactionAmountParts } from "./balances.mjs?v=20261202-split-display";
+import { initInvestments,renderInvestments,loadStockHistory } from "./investments.mjs?v=20261202-split-display";
+import { renderAssets,initAssets } from "./assets.mjs?v=20261202-split-display";
+import { baseCurrencyId } from "./currencies.mjs?v=20261202-split-display";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
@@ -39,7 +39,21 @@ async function loadWorkspace() {
   state.transactionLinks=links;
   state.shareInfo=shares;
   state.baseCurrencyInfo=baseCurrency;
-  state.protectedTransactions=new Map([...splits.map(x => [String(x.TRANSID),"split"]),...links.map(x => [String(x.CHECKINGACCOUNTID),"linked asset/stock"]),...shares.map(x => [String(x.CHECKINGACCOUNTID),"linked stock"])]);
+  const splitsByTransaction=new Map();
+  for(const split of splits) {
+    const key=String(split.TRANSID);
+    if(!splitsByTransaction.has(key))
+      splitsByTransaction.set(key,[]);
+    splitsByTransaction.get(key).push(split);
+  }
+  for(const list of splitsByTransaction.values())
+    list.sort((a,b) => Number(a.SPLITTRANSID??0)-Number(b.SPLITTRANSID??0));
+  state.splitTransactions=splitsByTransaction;
+  const protectedReasons=new Map();
+  for(const x of links) { const k=String(x.CHECKINGACCOUNTID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"linked asset/stock"]); }
+  for(const x of shares) { const k=String(x.CHECKINGACCOUNTID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"linked stock"]); }
+  for(const x of splits) { const k=String(x.TRANSID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"split"]); }
+  state.protectedTransactions=new Map([...protectedReasons].map(([k,reasons]) => [k,reasons.join(" + ")]));
   const active=transactions.filter(t => !t.DELETEDTIME);
   $("statAccounts").textContent=accounts.length;
   $("statTransactions").textContent=active.length;

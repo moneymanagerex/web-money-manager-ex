@@ -268,3 +268,24 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+.split-chip { display: inline-block; margin-top: 5px; padding: 2px 8px; border-radius: 99px; font-size: .72rem; font-weight: 650; white-space: nowrap; color: #3867b2; background: color-mix(in srgb, #3867b2 12%, var(--surface)); }
+.split-detail-row td { background: var(--surface-subtle); padding: 10px 14px 12px; border-bottom: 1px solid var(--line); }
+.split-detail { min-width: 0; }
+.split-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.split-table th, .split-table td { position: static; padding: 6px 8px; border-bottom: 1px solid var(--line); background: transparent; text-align: left; vertical-align: middle; }
+.split-table thead th { position: static; top: auto; z-index: 0; color: var(--muted); background: transparent; font-size: .7rem; letter-spacing: .045em; text-transform: uppercase; white-space: nowrap; }
+.split-table tbody tr:last-child td { border-bottom: 0; }
+.split-table td.num, .split-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.split-table tbody tr, .split-table tbody tr:nth-child(even) { background: transparent; }
+.split-table tbody tr:hover { background: transparent; }
+.split-id { color: var(--muted); font-size: .72rem; }
+.split-missing { color: #b42318; font-weight: 600; }
+.split-invalid { color: #b42318; font-weight: 600; }
+.split-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); font-size: .82rem; }
+.split-match { font-weight: 620; }
+.split-match-ok { color: #16834a; }
+.split-match-warn { color: #b42318; }
+@media (prefers-color-scheme: dark) {
+  .split-chip { color: #8baeff; background: color-mix(in srgb, #8baeff 16%, var(--surface)); }
+  .split-match-ok { color: #62d69b; }
+}

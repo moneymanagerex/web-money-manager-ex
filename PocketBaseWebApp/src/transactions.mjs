@@ -1,8 +1,8 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261123-investments-assets";
-import { localToday,formatTransactionAmount,transactionAmountParts,parseStoredNumber } from "./balances.mjs?v=20261123-investments-assets";
-import { renderMiniOverview } from "./summary.mjs?v=20261123-investments-assets";
-import { baseCurrencyId } from "./currencies.mjs?v=20261123-investments-assets";
+import { api,fetchRecords } from "./api.mjs?v=20261202-split-display";
+import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261202-split-display";
+import { renderMiniOverview } from "./summary.mjs?v=20261202-split-display";
+import { baseCurrencyId } from "./currencies.mjs?v=20261202-split-display";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
@@ -15,6 +15,13 @@ function toBase(value,currency) {
 }
 
 let reloadWorkspace,pendingCreate=null,receivedManually=false,priorSameCurrency=false;
+function toggleSplitRow(id) {
+  const key=String(id);
+  if(state.expandedSplitRows.has(key)) state.expandedSplitRows.delete(key); else state.expandedSplitRows.add(key);
+}
+function clearSplitExpansion() {
+  state.expandedSplitRows.clear();
+}
 const statuses={ "": "Unreconciled",R: "Reconciled",V: "Void",F: "Follow up",D: "Duplicate" };
 const timestamp=() => new Date().toISOString().replace("T"," ").slice(0,19);
 const txPath=id => "/api/collections/CHECKINGACCOUNT_V1/records"+(id? "/"+encodeURIComponent(id):"");
@@ -31,6 +38,49 @@ function filterTransactions(transactions,{ query="",type="",account="",from="",t
       return false;
     return !q||[t.TRANSID,t.TRANSDATE,t.TRANSCODE,t.NOTES,t.TRANSAMOUNT,aidx.get(String(t.ACCOUNTID))?.ACCOUNTNAME,aidx.get(String(t.TOACCOUNTID))?.ACCOUNTNAME,pidx.get(String(t.PAYEEID))?.PAYEENAME,cidx.get(String(t.CATEGID))?.CATEGNAME].some(x => String(x??"").toLowerCase().includes(q));
   });
+}
+function splitDetailHtml(t,splits,{ categoryById=new Map(),symbol="" }={}) {
+  if(!splits||!splits.length)
+    return "";
+  const fmtAmount=value => symbol+formatDecimal(value);
+  const rows=splits.map(split => {
+    const catId=Number(split.CATEGID);
+    const hasCategory=Number.isSafeInteger(catId)&&catId>0;
+    const category=hasCategory? categoryById.get(String(split.CATEGID)):null;
+    let amount=null;
+    try { amount=decimal(split.SPLITTRANSAMOUNT); } catch { amount=null; }
+    return { split,hasCategory,category,amount };
+  });
+  const invalidCount=rows.filter(row => row.amount===null).length;
+  let total=null;
+  if(!invalidCount) {
+    try { total=sumDecimals(splits.map(split => split.SPLITTRANSAMOUNT)); } catch { total=null; }
+  }
+  let txDecimal=null;
+  try { txDecimal=decimal(t.TRANSAMOUNT); } catch { txDecimal=null; }
+  let match="unknown";
+  if(total!==null&&txDecimal!==null) {
+    const scale=Math.max(total.scale,txDecimal.scale);
+    const same=total.units*10n**BigInt(scale-total.scale)===txDecimal.units*10n**BigInt(scale-txDecimal.scale);
+    match=same? "match":"mismatch";
+  }
+  const body=rows.map(({ split,hasCategory,category,amount }) => {
+    const catName=!hasCategory? "—":category? esc(category.CATEGNAME):`Missing category <span class="split-missing">(${esc(String(split.CATEGID))})</span>`;
+    const amountText=amount!==null? esc(fmtAmount(amount)):'<span class="split-invalid" title="Invalid amount">Invalid amount</span>';
+    const idTag=split.SPLITTRANSID!=null&&split.SPLITTRANSID!==""? ` <span class="split-id">#${esc(String(split.SPLITTRANSID))}</span>`:"";
+    return `<tr><td>${catName}${idTag}</td><td class="num">${amountText}</td><td>${esc(split.NOTES??"")}</td></tr>`;
+  }).join("");
+  const totalText=total!==null? fmtAmount(total):"Unavailable";
+  let matchHtml;
+  if(match==="match")
+    matchHtml='<span class="split-match split-match-ok">matches the transaction amount</span>';
+  else if(match==="mismatch")
+    matchHtml=`<span class="split-match split-match-warn">does not match the transaction amount (${esc(fmtAmount(txDecimal))})</span>`;
+  else if(invalidCount)
+    matchHtml=`<span class="split-match split-match-warn">total unavailable (${invalidCount} invalid amount${invalidCount>1? "s":""})</span>`;
+  else
+    matchHtml='<span class="split-match split-match-warn">transaction amount unavailable</span>';
+  return `<div class="split-detail"><table class="split-table"><thead><tr><th>Category</th><th class="num">Amount</th><th>Notes</th></tr></thead><tbody>${body}</tbody></table><div class="split-total"><span>Total <strong>${esc(totalText)}</strong></span>${matchHtml}</div></div>`;
 }
 function renderTransactions() {
   const filters={ query: $("txSearch").value,type: $("txType").value,account: $("txFilterAccount").value,from: $("txFrom").value,through: $("txThrough").value,showDeleted: $("txShowDeleted").checked };
@@ -56,27 +106,38 @@ function renderTransactions() {
   $("txBody").innerHTML=rows.length? rows.map(t => {
     const a=accounts.get(String(t.ACCOUNTID)),dest=accounts.get(String(t.TOACCOUNTID)),p=payees.get(String(t.PAYEEID)),c=cats.get(String(t.CATEGID));
     const txCurrency=a? currencies.get(String(a.CURRENCYID)):null;
+    const sym=txCurrency? `${txCurrency.CURRENCY_SYMBOL||txCurrency.CURRENCYNAME} `:"";
     const protectedReason=state.protectedTransactions.get(String(t.TRANSID));
+    const splits=state.splitTransactions.get(String(t.TRANSID))||[];
+    const splitCount=splits.length;
+    const expandedSplits=state.expandedSplitRows.has(String(t.id));
     const unsupported=!["Withdrawal","Deposit","Transfer"].includes(t.TRANSCODE)||!Object.hasOwn(statuses,t.STATUS??"");
-    const actions=protectedReason? `${esc(protectedReason)} (read-only)`:unsupported? "Unsupported (read-only)":t.DELETEDTIME? `<button type="button" class="restoreTx" data-id="${esc(t.id)}">Restore</button>`:`<button type="button" class="editTx" data-id="${esc(t.id)}">Edit</button> <button type="button" class="duplicateTx" data-id="${esc(t.id)}">Duplicate</button> <button type="button" class="deleteTx" data-id="${esc(t.id)}">Delete</button>`;
+    const toggleBtn=splitCount? ` <button type="button" class="showSplits" data-id="${esc(t.id)}" aria-expanded="${expandedSplits}">${expandedSplits? "Hide splits":`Show splits (${splitCount})`}</button>`:"";
+    const actions=protectedReason? `${esc(protectedReason)} (read-only)${toggleBtn}`:unsupported? "Unsupported (read-only)"+toggleBtn:t.DELETEDTIME? `<button type="button" class="restoreTx" data-id="${esc(t.id)}">Restore</button>${toggleBtn}`:`<button type="button" class="editTx" data-id="${esc(t.id)}">Edit</button> <button type="button" class="duplicateTx" data-id="${esc(t.id)}">Duplicate</button> <button type="button" class="deleteTx" data-id="${esc(t.id)}">Delete</button>${toggleBtn}`;
     const transfer=t.TRANSCODE==="Transfer";
     const selectedAccount=$("txFilterAccount").value;
     const account=transfer&&selectedAccount? esc(accounts.get(selectedAccount)?.ACCOUNTNAME??selectedAccount):esc(a?.ACCOUNTNAME??t.ACCOUNTID);
     const parts=transactionAmountParts(t,selectedAccount);
-    const sym=txCurrency? `${txCurrency.CURRENCY_SYMBOL||txCurrency.CURRENCYNAME} `:"";
     const amounts=parts.map(part => `<span class="money-${part.tone}">${sym}${esc(part.text)}</span>`).join(" ");
     const statusClass=t.DELETEDTIME? "state-deleted":t.STATUS==="R"? "state-reconciled":t.STATUS==="V"? "state-void":"state-open";
     const incomingTransfer=transfer&&selectedAccount&&String(t.TOACCOUNTID)===selectedAccount;
     const typeClass=transfer?(incomingTransfer? "type-deposit":"type-withdrawal"):t.TRANSCODE==="Deposit"? "type-deposit":t.TRANSCODE==="Withdrawal"? "type-withdrawal":"type-other";
     const displayType=transfer? `Transfer · ${incomingTransfer? "In":"Out"}`:t.TRANSCODE;
     const payee=transfer? (incomingTransfer? `< ${a?.ACCOUNTNAME??t.ACCOUNTID}`:`> ${dest?.ACCOUNTNAME??t.TOACCOUNTID}`):p?.PAYEENAME??(Number(t.PAYEEID)<=0? "":t.PAYEEID);
-    return `<tr><td>${esc(t.TRANSID)}</td><td>${esc(fmtDate(t.TRANSDATE))}</td><td><span class="type-badge ${typeClass}">${esc(displayType)}</span><br><span class="state-label ${statusClass}">${esc(t.DELETEDTIME? "Deleted":statuses[t.STATUS??""]??t.STATUS)}</span></td><td>${account}</td><td>${esc(payee)}</td><td>${esc(c?.CATEGNAME??(Number(t.CATEGID)<=0? "":t.CATEGID))}</td><td class="num amount-cell">${amounts}</td><td>${esc(t.NOTES)}</td><td>${actions}</td></tr>`;
+    const chip=splitCount? `<br><span class="split-chip" title="${splitCount} split ${splitCount===1? "entry":"entries"}">Split ×${splitCount}</span>`:"";
+    const mainRow=`<tr><td>${esc(t.TRANSID)}</td><td>${esc(fmtDate(t.TRANSDATE))}</td><td><span class="type-badge ${typeClass}">${esc(displayType)}</span><br><span class="state-label ${statusClass}">${esc(t.DELETEDTIME? "Deleted":statuses[t.STATUS??""]??t.STATUS)}</span>${chip}</td><td>${account}</td><td>${esc(payee)}</td><td>${esc(c?.CATEGNAME??(Number(t.CATEGID)<=0? "":t.CATEGID))}</td><td class="num amount-cell">${amounts}</td><td>${esc(t.NOTES)}</td><td>${actions}</td></tr>`;
+    const detailRow=splitCount&&expandedSplits? `<tr class="split-detail-row"><td colspan="9">${splitDetailHtml(t,splits,{ categoryById:cats,symbol:sym })}</td></tr>`:"";
+    return mainRow+detailRow;
   }).join("") : `<tr><td colspan="9" class="muted">No transactions match the current filters.</td></tr>`;
   $("txStatus").textContent=filters.from&&filters.through&&filters.from>filters.through? "The start date must not be after the end date.":`${rows.length} shown / ${state.transactions.length} loaded (including deleted)`;
   document.querySelectorAll(".editTx").forEach(b => b.addEventListener("click",() => selectTxById(b.dataset.id)));
   document.querySelectorAll(".duplicateTx").forEach(b => b.addEventListener("click",() => selectTxById(b.dataset.id,true)));
   document.querySelectorAll(".deleteTx").forEach(b => b.addEventListener("click",() => setDeleted(b.dataset.id,true)));
   document.querySelectorAll(".restoreTx").forEach(b => b.addEventListener("click",() => setDeleted(b.dataset.id,false)));
+  document.querySelectorAll(".showSplits").forEach(b => b.addEventListener("click",() => {
+    toggleSplitRow(b.dataset.id);
+    renderTransactions();
+  }));
 }
 function setOptions(id,rows,key,name,empty="") {
   const select=$(id),selected=select.value;
@@ -354,4 +415,4 @@ export function initTransactions(reload) {
     }
   });
 }
-export { renderTransactions,populateNewTx,resetTransactionForm,filterTransactions,transactionPayload,changedFields,defaultCategoryForPayee };
+export { renderTransactions,populateNewTx,resetTransactionForm,filterTransactions,transactionPayload,changedFields,defaultCategoryForPayee,splitDetailHtml,toggleSplitRow,clearSplitExpansion };

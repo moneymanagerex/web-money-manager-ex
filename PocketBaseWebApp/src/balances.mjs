@@ -28,6 +28,12 @@ function add(total,value,sign=1n) {
   const n=decimal(value),scale=Math.max(total.scale,n.scale);
   return { units: total.units*10n**BigInt(scale-total.scale)+sign*n.units*10n**BigInt(scale-n.scale),scale };
 }
+function sumDecimals(values) {
+  let total={ units:0n,scale:0 };
+  for(const value of values)
+    total=add(total,value);
+  return total;
+}
 function parseStoredNumber(value) {
   const entered=decimal(value),number=Number(value),stored=decimal(number);
   const scale=Math.max(entered.scale,stored.scale);
@@ -106,4 +112,4 @@ function accountBalance(account,transactions,today=localToday()) {
   }
   return total;
 }
-export { accountBalance,formatDecimal,formatTransactionAmount,transactionAmountParts,localToday,parseStoredNumber };
+export { accountBalance,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,localToday,parseStoredNumber,sumDecimals };
