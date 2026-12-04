@@ -1,13 +1,14 @@
 import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261202-split-display";
-import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261202-split-display";
-import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261202-split-display";
-import { initPayees,renderReferenceData } from "./payees.mjs?v=20261202-split-display";
-import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261202-split-display";
-import { accountBalance,formatDecimal,transactionAmountParts } from "./balances.mjs?v=20261202-split-display";
-import { initInvestments,renderInvestments,loadStockHistory } from "./investments.mjs?v=20261202-split-display";
-import { renderAssets,initAssets } from "./assets.mjs?v=20261202-split-display";
-import { baseCurrencyId } from "./currencies.mjs?v=20261202-split-display";
+import { fetchRecords } from "./api.mjs?v=20261202-schedules";
+import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261202-schedules";
+import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261202-schedules";
+import { initPayees,renderReferenceData } from "./payees.mjs?v=20261202-schedules";
+import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261202-schedules";
+import { accountBalance,formatDecimal,transactionAmountParts } from "./balances.mjs?v=20261202-schedules";
+import { initInvestments,renderInvestments,loadStockHistory } from "./investments.mjs?v=20261202-schedules";
+import { renderAssets,initAssets } from "./assets.mjs?v=20261202-schedules";
+import { baseCurrencyId } from "./currencies.mjs?v=20261202-schedules";
+import { initSchedules,loadSchedules } from "./schedules.mjs?v=20261202-schedules";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
@@ -22,13 +23,13 @@ async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;
   try {
-    data=await Promise.all([fetchRecords("ACCOUNTLIST_V1","ACCOUNTID"),fetchRecords("CHECKINGACCOUNT_V1","-TRANSDATE"),fetchRecords("CATEGORY_V1","CATEGNAME"),fetchRecords("PAYEE_V1","PAYEENAME"),fetchRecords("CURRENCYFORMATS_V1","CURRENCYNAME"),fetchRecords("ASSETS_V1","ASSETNAME"),fetchRecords("STOCK_V1","STOCKNAME"),fetchRecords("SPLITTRANSACTIONS_V1"),fetchRecords("TRANSLINK_V1"),fetchRecords("SHAREINFO_V1"),fetchRecords("INFOTABLE_V1","",`INFONAME = "BASECURRENCYID"`)]);
+    data=await Promise.all([fetchRecords("ACCOUNTLIST_V1","ACCOUNTID"),fetchRecords("CHECKINGACCOUNT_V1","-TRANSDATE"),fetchRecords("CATEGORY_V1","CATEGNAME"),fetchRecords("PAYEE_V1","PAYEENAME"),fetchRecords("CURRENCYFORMATS_V1","CURRENCYNAME"),fetchRecords("ASSETS_V1","ASSETNAME"),fetchRecords("STOCK_V1","STOCKNAME"),fetchRecords("SPLITTRANSACTIONS_V1"),fetchRecords("TRANSLINK_V1"),fetchRecords("SHAREINFO_V1"),fetchRecords("BILLSDEPOSITS_V1","NEXTOCCURRENCEDATE"),fetchRecords("INFOTABLE_V1","",`INFONAME = "BASECURRENCYID"`)]);
   }
   catch(err) {
     setStatus("recentStatus","Refresh failed; displayed data may be out of date. "+err.message,"error");
     throw err;
   }
-  const [accounts,transactions,categories,payees,currencies,assets,stocks,splits,links,shares,baseCurrency]=data;
+  const [accounts,transactions,categories,payees,currencies,assets,stocks,splits,links,shares,billsDeposits,baseCurrency]=data;
   state.accounts=accounts;
   state.transactions=transactions;
   state.categories=categories;
@@ -38,6 +39,7 @@ async function loadWorkspace() {
   state.stocks=stocks;
   state.transactionLinks=links;
   state.shareInfo=shares;
+  state.schedules=billsDeposits;
   state.baseCurrencyInfo=baseCurrency;
   const splitsByTransaction=new Map();
   for(const split of splits) {
@@ -59,6 +61,7 @@ async function loadWorkspace() {
   $("statTransactions").textContent=active.length;
   $("statCategories").textContent=categories.length;
   $("tabAccountsCount").textContent=accounts.length;
+  $("tabSchedulesCount").textContent=billsDeposits.length;
   $("tabInvestmentsCount").textContent=stocks.length+assets.length;
   $("tabTransactionsCount").textContent=active.length;
   $("tabCategoriesCount").textContent=categories.length;
@@ -113,6 +116,8 @@ export function initWorkspace() {
   initTransactions(loadWorkspace);
   initPayees(loadWorkspace);
   initCurrencies(loadWorkspace);
+  initSchedules();
+  loadSchedules();
   initInvestments();
   initAssets();
   document.querySelectorAll(".topnav [data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));

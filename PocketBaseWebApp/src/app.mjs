@@ -1,11 +1,11 @@
 import { state,$,INSTANCE_KEY,showScreen,setView,setStatus,clearWorkspace } from "./core.mjs";
-import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261202-split-display";
-import { api,normalizeUrl } from "./api.mjs?v=20261202-split-display";
-import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261202-split-display";
-import { requireCompatibleSchema } from "./schema.mjs?v=20261202-split-display";
-import { resetCurrencyForm } from "./currencies.mjs?v=20261202-split-display";
-import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261202-split-display";
-import "./setup.mjs?v=20261202-split-display";
+import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261202-schedules";
+import { api,normalizeUrl } from "./api.mjs?v=20261202-schedules";
+import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261202-schedules";
+import { requireCompatibleSchema } from "./schema.mjs?v=20261202-schedules";
+import { resetCurrencyForm } from "./currencies.mjs?v=20261202-schedules";
+import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261202-schedules";
+import "./setup.mjs?v=20261202-schedules";
 initWorkspace();
 async function chooseInstance(value) {
   const base=normalizeUrl(value);
