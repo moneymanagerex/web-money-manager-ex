@@ -1,15 +1,15 @@
-# Money Manager EX WebApp
+# Money Manager EX Web Apps
 
-The WebApp lets you record transaction reminders from a browser on any device and synchronize them with the Money Manager EX desktop application. The desktop app can download transactions and keep the WebApp's account, payee, and category lists in sync.
+This repository contains two web applications for Money Manager EX:
 
-The application stores its data in a local SQLite database. It does not require a separate database server.
+- **PHP WebApp** (`WebApp/`) — records transaction reminders from a browser on any device and synchronizes them with the Money Manager EX desktop application over a GUID token. The desktop app can download transactions and keep the WebApp's account, payee, and category lists in sync. It stores its data in a local SQLite database and does not require a separate database server.
+- **PocketBase WebApp** (`PocketBaseWebApp/`) — a static ES-module frontend for a self-hosted PocketBase instance, published on GitHub Pages at [pocket.moneymanagerex.org](https://pocket.moneymanagerex.org). See the [PocketBase WebApp](#pocketbase-webapp) section below.
+
+The sections below cover the PHP WebApp unless noted otherwise.
 
 ## PocketBase WebApp
 
-The separate [PocketBase WebApp](PocketBaseWebApp/) is a static frontend for PocketBase.
-It can be self-hosted or published on GitHub Pages; it does not replace the PHP
-WebApp or implement its desktop synchronization protocol. See the
-[setup and deployment guide](PocketBaseWebApp/README.md).
+The separate [PocketBase WebApp](PocketBaseWebApp/) is a static frontend for PocketBase — no build step, self-contained in `PocketBaseWebApp/`. It is served by GitHub Pages from the repository root (the root page redirects to `PocketBaseWebApp/`) and can also be self-hosted over HTTPS. It requires a reachable PocketBase instance and uses the shared MMEX schema version 21: accounts, transactions, categories, payees, currencies, assets, and investments. The included access rules provide one shared dataset — every authenticated user can read and modify it — so use a private instance with trusted accounts. It does not replace the PHP WebApp or implement its desktop synchronization protocol. See the [setup and deployment guide](PocketBaseWebApp/README.md).
 
 ## Requirements
 
@@ -36,7 +36,7 @@ chmod 777 data
 docker run --rm -v data:/data -p 8080:80 webmmx:latest
 ```
 
-Open `http://localhost:8080`. Database, and attachments are stored under `./data` on the host. You may change the directory and you should change the rights (777 is just for easy access first run). Do not use this Dockerfile as-is for a public or persistent installation.
+Open `http://localhost:8080`. The database and attachments are stored under `./data` on the host. You may change the directory, but then you should also change the rights (777 is just for easy access on the first run). Do not use this Dockerfile as-is for a public or persistent installation.
 
 ## First-run and desktop setup
 
@@ -55,4 +55,4 @@ Back up all three data items regularly and keep the backup somewhere separate fr
 
 ## Project version
 
-The application version is defined in `WebApp/configuration_system.php`. The repository's current version is 1.2.3.
+The PHP WebApp version is defined in `WebApp/configuration_system.php`; the current release is **v1.3.0** (API version 1.0.1). The PocketBase WebApp has no separate release number; its data contract is the shared schema version stored in `dbInfo` (currently **21**), kept in sync with the database repository via `scripts/sync-pocketbase-schema.sh`.

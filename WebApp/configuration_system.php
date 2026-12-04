@@ -5,7 +5,7 @@
 ######################################
 $dbpath = getenv('WEBMMX_DB_FILE') ?: 'MMEX_New_Transaction.db';
 $app_name = 'Money Manager EX';
-$app_version = '1.2.3';
+$app_version = '1.3.0';
 $api_version = '1.0.1';
 $tr_default_status = '';
 $tr_default_type = 'Withdrawal';

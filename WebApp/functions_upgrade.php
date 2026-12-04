@@ -14,6 +14,9 @@ class db_upgrade
                 {
                     switch (db_function::db_version())
                         {
+                            case '1.2.3':
+                                db_upgrade::upgrade_version('1.3.0');
+                                break;
                             case '1.2.2':
                                 db_upgrade::upgrade_version('1.2.3');
                                 break;

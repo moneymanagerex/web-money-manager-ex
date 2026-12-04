@@ -3,7 +3,7 @@
 ## What this repo is
 Two apps live in this repository, but only one is published:
 - `PocketBaseWebApp/` — static ES-module frontend for PocketBase (the PocketMMEX app). This is what the GitHub Pages site (pocket.moneymanagerex.org) serves, from the repo root; root `index.html` redirects to `PocketBaseWebApp/`. No build step, no package.json.
-- `WebApp/` — PHP app for transaction reminders; desktop sync via a GUID token; local SQLite. NOT included in the Pages deployment. Deployed separately (Apache/Docker, see `docs/deployment-ubuntu*.md`); version in `WebApp/configuration_system.php` (1.2.3).
+- `WebApp/` — PHP app for transaction reminders; desktop sync via a GUID token; local SQLite. NOT included in the Pages deployment. Deployed separately (Apache/Docker, see `docs/deployment-ubuntu*.md`); version in `WebApp/configuration_system.php` (1.3.0).
 
 Related repository: `database` (checkout as `../database`) — canonical MMEX v21 schema and seed data (`tables.sql`, `pocketbase/schema-import.json`, `pocketbase/defaults.json`).
 
