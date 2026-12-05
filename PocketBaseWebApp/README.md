@@ -160,16 +160,33 @@ cross-currency transfers. Split and asset/stock-linked transactions are
 read-only to avoid corrupting related records. The app loads all pages of
 displayed collections and transaction links.
 
-The overview shows current balances for up to six open accounts in each
-account's own currency, with a direct link into that account's filtered
-transaction activity, plus the latest transactions. Balances include cash
-through today and exclude investment holdings and asset values. The interface adapts to
-light and dark system appearance and uses horizontally scrollable tables on
+The workspace uses a grouped sidebar on wide screens — Overview; **Money**
+(Accounts, Transactions, Schedules, Investments); **Management** (Categories,
+Payees, Currencies) — that can be collapsed to icons and remembers the choice in
+the browser. On narrow screens the same destinations become a horizontally
+scrollable navigation strip, so every view stays reachable without squeezing a
+desktop sidebar into a phone. Only Schedules shows a navigation attention
+indicator: the number of non-void schedules that are overdue or due today.
+Other modules do not show record-count badges in the navigation.
+
+The overview is the landing page. It shows the combined cash balance in the
+base currency for all open accounts (with a note when no base currency is set
+or an account cannot be converted), open/closed account and security/asset
+counts, money in / money out / net for non-void deposits and withdrawals through
+today, the next due and overdue schedules, current balances for up to six open
+accounts in each account's own currency with a direct link into that account's
+filtered transaction activity, and the latest transactions. Cash balances include
+money through today and exclude investment holdings and asset values; the page
+labels the figure as a cash balance rather than net worth. The interface adapts
+to light and dark system appearance and uses horizontally scrollable tables on
 small screens.
 
-Each data tab also has a compact summary strip: account status and currencies
-in use, transaction types for the current filters, category and payee activation
-and defaults, and currency mix with the selected base currency.
+Each data module keeps a compact summary strip with its own metrics — account
+status and currencies in use, transaction types for the current filters,
+schedule totals and overdue count, asset and security summaries, category and
+payee activation and defaults, and currency mix with the selected base currency.
+The strips share one presentation but preserve their module-specific semantics;
+filtered counts remain filtered counts.
 
 The Investments tab shows assets from `ASSETS_V1` and reads `STOCK_V1`,
 `STOCKHISTORY_V1`, `TRANSLINK_V1` and `SHAREINFO_V1`. It shows linked trade positions using

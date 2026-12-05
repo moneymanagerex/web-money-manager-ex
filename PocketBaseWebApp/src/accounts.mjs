@@ -1,8 +1,8 @@
 import { state,$,esc,setStatus,fmtDate,newBusinessId,indexBy } from "./core.mjs";
-import { api } from "./api.mjs?v=20261205-schedules";
-import { accountBalance,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261205-schedules";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-schedules";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-schedules";
+import { api } from "./api.mjs?v=20261205-nav";
+import { accountBalance,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261205-nav";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-nav";
+import { baseCurrencyId } from "./currencies.mjs?v=20261205-nav";
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
     return NaN;

@@ -1,11 +1,11 @@
 import { state,$,setStatus,esc,newBusinessId,fmtDate,indexBy } from "./core.mjs";
-import { api } from "./api.mjs?v=20261205-schedules";
-import { runBatch } from "./batch.mjs?v=20261205-schedules";
-import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-schedules";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-schedules";
-import { splitDetailHtml } from "./transactions.mjs?v=20261205-schedules";
-import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261205-schedules";
-import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261205-schedules";
+import { api } from "./api.mjs?v=20261205-nav";
+import { runBatch } from "./batch.mjs?v=20261205-nav";
+import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-nav";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-nav";
+import { splitDetailHtml } from "./transactions.mjs?v=20261205-nav";
+import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261205-nav";
+import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261205-nav";
 
 const TRANSCODE_DEPOSIT="Deposit";
 const TRANSCODE_WITHDRAWAL="Withdrawal";
@@ -680,6 +680,36 @@ function renderSchedules(schedules) {
   }).join("");
 }
 
+// Read-only view of schedules that still need action, shared by the overview
+// dashboard and the navigation attention indicator.
+export function scheduleOverview(limit=5) {
+  const today=localToday();
+  const byDate=(left,right) => fmtDate(left.NEXTOCCURRENCEDATE).localeCompare(fmtDate(right.NEXTOCCURRENCEDATE));
+  const rows=(state.schedules??[]).filter(schedule => !isScheduleDisabled(schedule.STATUS)&&schedule.NEXTOCCURRENCEDATE);
+  const due=rows.filter(schedule => fmtDate(schedule.NEXTOCCURRENCEDATE)<=today).sort(byDate);
+  const overdue=due.filter(schedule => fmtDate(schedule.NEXTOCCURRENCEDATE)<today).length;
+  return {
+    total: rows.length,
+    overdue,
+    dueToday: due.length-overdue,
+    attention: due.length,
+    items: [...due,...rows.filter(schedule => fmtDate(schedule.NEXTOCCURRENCEDATE)>today).sort(byDate)].slice(0,Math.max(0,limit))
+  };
+}
+
+function updateScheduleAttention() {
+  const badge=$("navSchedulesAttention");
+  if(!badge)
+    return;
+  const { overdue,dueToday,attention }=scheduleOverview(0);
+  let text="";
+  if(attention)
+    text=overdue&&dueToday? `${attention} due`:overdue? `${overdue} overdue`:`${dueToday} due`;
+  badge.textContent=text;
+  badge.classList.toggle("hidden",!attention);
+  badge.title=attention? [overdue? `${overdue} overdue`:"",dueToday? `${dueToday} due today`:""].filter(Boolean).join(", "):"";
+}
+
 async function loadSchedules() {
   const schedules=state.schedules??[];
   setOptions("scheduleAccountFilter",state.accounts??[],"ACCOUNTID","ACCOUNTNAME","","All accounts","No accounts available");
@@ -690,9 +720,10 @@ async function loadSchedules() {
   renderMiniOverview("schedulesMiniOverview",[
     { label:"Total Schedules",value:total },
     { label:"Active",value:active },
-    { label:"Overdue",value:overdue }
+    { label:"Overdue",value:overdue,tone:overdue>0? "attention":undefined }
   ]);
   renderSchedules(schedules);
+  updateScheduleAttention();
 }
 
 // ── Initialisation ──────────────────────────────────────────────────────────

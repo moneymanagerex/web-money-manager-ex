@@ -1,14 +1,14 @@
 import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261205-schedules";
-import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261205-schedules";
-import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261205-schedules";
-import { initPayees,renderReferenceData } from "./payees.mjs?v=20261205-schedules";
-import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261205-schedules";
-import { accountBalance,formatDecimal,transactionAmountParts } from "./balances.mjs?v=20261205-schedules";
-import { initInvestments,renderInvestments,loadStockHistory } from "./investments.mjs?v=20261205-schedules";
-import { renderAssets,initAssets } from "./assets.mjs?v=20261205-schedules";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-schedules";
-import { initSchedules,loadSchedules } from "./schedules.mjs?v=20261205-schedules";
+import { fetchRecords } from "./api.mjs?v=20261205-nav";
+import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261205-nav";
+import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261205-nav";
+import { initPayees,renderReferenceData } from "./payees.mjs?v=20261205-nav";
+import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261205-nav";
+import { accountBalance,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261205-nav";
+import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261205-nav";
+import { renderAssets,initAssets } from "./assets.mjs?v=20261205-nav";
+import { baseCurrencyId } from "./currencies.mjs?v=20261205-nav";
+import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261205-nav";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
@@ -67,16 +67,6 @@ async function loadWorkspace() {
   for(const x of splits) { const k=String(x.TRANSID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"split"]); }
   state.protectedTransactions=new Map([...protectedReasons].map(([k,reasons]) => [k,reasons.join(" + ")]));
   const active=transactions.filter(t => !t.DELETEDTIME);
-  $("statAccounts").textContent=accounts.length;
-  $("statTransactions").textContent=active.length;
-  $("statCategories").textContent=categories.length;
-  $("tabAccountsCount").textContent=accounts.length;
-  $("tabSchedulesCount").textContent=billsDeposits.length;
-  $("tabInvestmentsCount").textContent=stocks.length+assets.length;
-  $("tabTransactionsCount").textContent=active.length;
-  $("tabCategoriesCount").textContent=categories.length;
-  $("tabPayeesCount").textContent=payees.length;
-  $("tabCurrenciesCount").textContent=currencies.length;
   renderAccounts();
   renderReferenceData();
   renderCurrencies();
@@ -86,16 +76,101 @@ async function loadWorkspace() {
   if (baseCurrencyValue) baseCurrencyValue.textContent = baseCurrencyText();
   const accountCurrencies=indexBy(currencies,"CURRENCYID");
   const baseCur=accountCurrencies.get(String(baseCurrencyId(state.baseCurrencyInfo)));
-  let overviewBaseTotal=0;
-  const overviewAccounts=accounts.filter(account => account.STATUS!=="Closed").slice(0,6);
+  const aidx=indexBy(accounts,"ACCOUNTID"),pidx=indexBy(payees,"PAYEEID"),cidx=indexBy(categories,"CATEGID");
+  const today=localToday();
+  const formatBase=value => baseCur
+    ? `${baseCur.CURRENCY_SYMBOL||baseCur.CURRENCYNAME} ${value.toLocaleString(undefined,{ minimumFractionDigits:2, maximumFractionDigits:2 })}`
+    : value.toLocaleString(undefined,{ minimumFractionDigits:2, maximumFractionDigits:2 });
+
+  const openAccounts=accounts.filter(account => account.STATUS!=="Closed");
+  $("overviewOpenAccounts").textContent=openAccounts.length;
+  $("overviewClosedAccounts").textContent=accounts.length-openAccounts.length;
+  const positions=stockPositions();
+  $("overviewSecurities").textContent=positions.length;
+  $("overviewSecurities").title=`${positions.filter(position => position.quantity>0).length} open position(s)`;
+  $("overviewAssets").textContent=assets.length;
+
+  let cashTotal=0,cashExcluded=0;
+  for(const account of openAccounts) {
+    const currency=accountCurrencies.get(String(account.CURRENCYID));
+    let raw;
+    try {
+      raw=Number(formatDecimal(accountBalance(account,transactions),currency));
+    }
+    catch {
+      cashExcluded++;
+      continue;
+    }
+    const converted=baseCur? toBase(raw,currency):NaN;
+    if(Number.isFinite(converted))
+      cashTotal+=converted;
+    else
+      cashExcluded++;
+  }
+  $("overviewCashTotal").textContent=baseCur&&cashExcluded<openAccounts.length? formatBase(cashTotal):"—";
+  $("overviewCashNote").textContent=!baseCur
+    ? "No base currency is set, so account balances cannot be combined. Set one in Currencies."
+    : cashExcluded
+      ? `${cashExcluded} open account(s) could not be converted and are excluded. Investment holdings and asset values are not included.`
+      : "Open accounts, cash balances through today. Investment holdings and asset values are excluded.";
+
+  let moneyIn=0,moneyOut=0,flowExcluded=0;
+  for(const t of active) {
+    if(t.STATUS==="V"||(t.TRANSCODE!=="Deposit"&&t.TRANSCODE!=="Withdrawal"))
+      continue;
+    const date=fmtDate(t.TRANSDATE);
+    if(date&&date>today)
+      continue;
+    const account=aidx.get(String(t.ACCOUNTID));
+    const currency=account? accountCurrencies.get(String(account.CURRENCYID)):null;
+    const converted=baseCur? toBase(Number(t.TRANSAMOUNT??0),currency):NaN;
+    if(!Number.isFinite(converted)) {
+      flowExcluded++;
+      continue;
+    }
+    if(t.TRANSCODE==="Deposit")
+      moneyIn+=converted;
+    else
+      moneyOut+=converted;
+  }
+  $("overviewMoneyIn").textContent=baseCur? formatBase(moneyIn):"—";
+  $("overviewMoneyOut").textContent=baseCur? formatBase(moneyOut):"—";
+  $("overviewNetFlow").textContent=baseCur? formatBase(moneyIn-moneyOut):"—";
+  $("overviewFlowNote").textContent=!baseCur
+    ? "Set a base currency to compare activity across accounts."
+    : flowExcluded
+      ? `${flowExcluded} transaction(s) could not be converted and are excluded. Non-void deposits and withdrawals through today.`
+      : "Non-void deposits and withdrawals through today, converted to the base currency. Transfers, void and future-dated transactions are excluded.";
+
+  const scheduleSummary=scheduleOverview(5);
+  $("overviewScheduleNote").textContent=!scheduleSummary.total
+    ? "No active schedules."
+    : [scheduleSummary.overdue? `${scheduleSummary.overdue} overdue`:"",scheduleSummary.dueToday? `${scheduleSummary.dueToday} due today`:"",`${scheduleSummary.items.length} of ${scheduleSummary.total} shown`].filter(Boolean).join(" · ");
+  $("overviewScheduleList").innerHTML=scheduleSummary.items.length? scheduleSummary.items.map(schedule => {
+    const account=aidx.get(String(schedule.ACCOUNTID));
+    const destination=schedule.TRANSCODE==="Transfer"? aidx.get(String(schedule.TOACCOUNTID)):null;
+    const payee=pidx.get(String(schedule.PAYEEID));
+    const date=fmtDate(schedule.NEXTOCCURRENCEDATE);
+    const overdue=date<today;
+    const label=destination
+      ? `${account?.ACCOUNTNAME??schedule.ACCOUNTID} → ${destination.ACCOUNTNAME??schedule.TOACCOUNTID}`
+      : payee?.PAYEENAME??(Number(schedule.PAYEEID)<=0? schedule.TRANSCODE: schedule.PAYEEID);
+    const accountText=destination||!account? "":` · ${account.ACCOUNTNAME}`;
+    const currency=account? accountCurrencies.get(String(account.CURRENCYID)):null;
+    const sym=currency? `${currency.CURRENCY_SYMBOL||currency.CURRENCYNAME} `:"";
+    const amount=Math.abs(Number(schedule.TRANSAMOUNT??0)).toLocaleString(undefined,{ minimumFractionDigits:2, maximumFractionDigits:2 });
+    return `<li${overdue? ' class="dash-overdue"':''}><time datetime="${esc(date)}">${esc(date)}</time><span class="dash-item-text">${esc(label)}${accountText? `<span class="dash-item-sub">${esc(accountText)}</span>`:""}</span><span class="num">${esc(sym+amount)}</span></li>`;
+  }).join(""): '<li class="dash-empty muted">No upcoming or overdue schedules.</li>';
+
+  const overviewAccounts=openAccounts.slice(0,6);
+  $("overviewAccountNote").textContent=openAccounts.length>overviewAccounts.length
+    ? `Showing ${overviewAccounts.length} of ${openAccounts.length} open accounts, each in its own currency. Investment holdings and asset values are not included.`
+    : "Cash balances through today, shown in each account’s currency. Investment holdings and asset values are not included.";
   $("overviewAccountGrid").innerHTML=overviewAccounts.length? overviewAccounts.map(account => {
     const currency=accountCurrencies.get(String(account.CURRENCYID));
     let balance;
     try {
       balance=formatDecimal(accountBalance(account,transactions),currency);
-      const raw=Number(balance);
-      const converted=toBase(raw,currency);
-      if(Number.isFinite(converted)) overviewBaseTotal+=converted;
     }
     catch {
       balance="Unavailable";
@@ -103,13 +178,10 @@ async function loadWorkspace() {
     const sym=currency? `${currency.CURRENCY_SYMBOL||currency.CURRENCYNAME} `:"";
     return `<article class="account-tile"><div class="account-tile-head"><span class="account-type">${esc(account.ACCOUNTTYPE||"Account")}</span><span class="account-currency">${esc(currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"")}</span></div><h4>${esc(account.ACCOUNTNAME)}</h4><div class="account-balance">${sym}${esc(balance)}</div><div class="account-subtitle">Current balance</div><button type="button" class="account-activity" data-account-id="${esc(account.ACCOUNTID)}">View activity</button></article>`;
   }).join(""): `<p class="muted hint empty-state">No open accounts yet. Create an account to start tracking your balances.</p>`;
-  const baseTotalEl=$("statBaseCurrencyTotal");
-  if(baseTotalEl) baseTotalEl.textContent=baseCur? `${baseCur.CURRENCY_SYMBOL} ${overviewBaseTotal.toLocaleString(undefined,{ minimumFractionDigits:2, maximumFractionDigits:2 })}`:"—";
   populateNewTx();
   renderTransactions();
   populateAccountCurrencies();
   const recent=[...active].sort((a,b) => String(b.TRANSDATE||"").localeCompare(String(a.TRANSDATE||""))).slice(0,10);
-  const aidx=indexBy(accounts,"ACCOUNTID"),pidx=indexBy(payees,"PAYEEID"),cidx=indexBy(categories,"CATEGID");
   $("recentBody").innerHTML=recent.length? recent.map(t => {
     const txAccount=aidx.get(String(t.ACCOUNTID));
     const txCurrency=txAccount? accountCurrencies.get(String(txAccount.CURRENCYID)):null;
@@ -122,6 +194,35 @@ async function loadWorkspace() {
   $("recentStatus").textContent=`Latest ${recent.length} of ${active.length} active transactions`;
   await loadSchedules();
 }
+function initSidebar() {
+  const nav=$("workspaceNav"),toggle=$("sidebarToggle");
+  if(!nav||!toggle)
+    return;
+  const apply=collapsed => {
+    nav.classList.toggle("collapsed",collapsed);
+    toggle.setAttribute("aria-expanded",String(!collapsed));
+    const label=collapsed? "Expand navigation":"Collapse navigation";
+    toggle.setAttribute("aria-label",label);
+    toggle.title=label;
+    toggle.firstElementChild.textContent=collapsed? "»":"«";
+    try {
+      localStorage.setItem("mmex_nav_collapsed",collapsed? "1":"0");
+    }
+    catch {
+      // Navigation state is a convenience; storage may be unavailable.
+    }
+  };
+  let collapsed=false;
+  try {
+    collapsed=localStorage.getItem("mmex_nav_collapsed")==="1";
+  }
+  catch {
+    collapsed=false;
+  }
+  apply(collapsed);
+  toggle.addEventListener("click",() => apply(!nav.classList.contains("collapsed")));
+}
+
 export function initWorkspace() {
   initAccounts(loadWorkspace);
   initTransactions(loadWorkspace);
@@ -131,7 +232,8 @@ export function initWorkspace() {
   loadSchedules();
   initInvestments();
   initAssets();
-  document.querySelectorAll(".topnav [data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));
+  document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));
+  initSidebar();
   document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click",() => setView(b.dataset.go)));
   $("overviewAccountGrid").addEventListener("click",event => {
     const button=event.target.closest(".account-activity");

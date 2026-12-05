@@ -1,7 +1,7 @@
 import { state,$,esc,fmtDate,indexBy } from "./core.mjs";
-import { transactionAmountParts } from "./balances.mjs?v=20261205-schedules";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-schedules";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-schedules";
+import { transactionAmountParts } from "./balances.mjs?v=20261205-nav";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-nav";
+import { baseCurrencyId } from "./currencies.mjs?v=20261205-nav";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)

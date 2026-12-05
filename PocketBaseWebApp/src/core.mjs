@@ -28,8 +28,10 @@ function showScreen(name) {
 }
 function setView(view) {
   state.view=view;
-  document.querySelectorAll(".topnav [data-view]").forEach(b => b.setAttribute("aria-current",b.dataset.view===view? "page":"false"));
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-current",b.dataset.view===view? "page":"false"));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active",v.id==="view-"+view));
+  if(window.scrollY>0)
+    window.scrollTo(0,0);
 }
 function clearWorkspace() {
   state.accounts=[];

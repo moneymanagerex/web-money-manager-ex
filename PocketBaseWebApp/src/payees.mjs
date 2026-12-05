@@ -1,6 +1,6 @@
 import { state,$,esc,setStatus,indexBy,safeHttpUrl,newBusinessId } from "./core.mjs";
-import { api } from "./api.mjs?v=20261205-schedules";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-schedules";
+import { api } from "./api.mjs?v=20261205-nav";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-nav";
 let reloadWorkspace;
 function renderReferenceData() {
   const cats=indexBy(state.categories,"CATEGID");

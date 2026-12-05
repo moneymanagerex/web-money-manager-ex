@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PocketMMEX</title>
-<link rel="stylesheet" href="style.css?v=20261205-schedules">
+<link rel="stylesheet" href="style.css?v=20261205-nav">
 </head>
 <body>
 <header class="brandline"><h1>PocketMMEX</h1><span class="muted">PocketBase</span></header>
@@ -56,14 +56,73 @@
 </section>
 
 <main id="workspace" class="hidden">
- <div class="toolbar"><div><strong id="userEmail"></strong><div id="connectedInstance" class="muted hint instance-chip"></div></div><div class="row"><button id="workspaceChangeInstance">Change instance</button><button id="logout">Log out</button></div></div>
- <nav class="topnav" aria-label="MMEX sections">
-  <button data-view="dashboard" aria-current="page">Overview</button><button data-view="accounts">Accounts <span class="tab-count" id="tabAccountsCount">—</span></button><button data-view="investments">Investments <span class="tab-count" id="tabInvestmentsCount">—</span></button><button data-view="transactions">Transactions <span class="tab-count" id="tabTransactionsCount">—</span></button><button data-view="schedules">Schedules <span class="tab-count" id="tabSchedulesCount">—</span></button><button data-view="categories">Categories <span class="tab-count" id="tabCategoriesCount">—</span></button><button data-view="payees">Payees <span class="tab-count" id="tabPayeesCount">—</span></button><button data-view="currencies">Currencies <span class="tab-count" id="tabCurrenciesCount">—</span></button>
- </nav>
+ <header class="ws-header">
+  <div class="ws-identity"><strong id="userEmail"></strong><div id="connectedInstance" class="muted hint instance-chip"></div></div>
+  <div class="row"><button id="workspaceChangeInstance" type="button">Change instance</button><button id="logout" type="button">Log out</button></div>
+ </header>
+ <div class="ws-body">
+  <nav id="workspaceNav" class="ws-nav" aria-label="Sections">
+   <div class="ws-nav-head">
+    <button type="button" id="sidebarToggle" class="nav-collapse" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation"><span aria-hidden="true">&laquo;</span></button>
+   </div>
+   <div class="ws-nav-scroll">
+    <div class="nav-group">
+       <button type="button" class="nav-item" data-view="dashboard" aria-current="page" title="Overview"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="nav-label">Overview</span></button>
+    </div>
+    <div class="nav-group">
+     <p class="nav-group-label">Money</p>
+       <button type="button" class="nav-item" data-view="accounts" title="Accounts"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M16 14h2"/></svg><span class="nav-label">Accounts</span></button>
+       <button type="button" class="nav-item" data-view="transactions" title="Transactions"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h13"/><path d="m14 5 3 3-3 3"/><path d="M20 16H7"/><path d="m10 13-3 3 3 3"/></svg><span class="nav-label">Transactions</span></button>
+       <button type="button" class="nav-item" data-view="schedules" title="Schedules"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg><span class="nav-label">Schedules</span><span class="nav-badge hidden" id="navSchedulesAttention"></span></button>
+       <button type="button" class="nav-item" data-view="investments" title="Investments"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-5 3 3 4-6"/></svg><span class="nav-label">Investments</span></button>
+    </div>
+    <div class="nav-group">
+     <p class="nav-group-label">Management</p>
+       <button type="button" class="nav-item" data-view="categories" title="Categories"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h7l9 9-2 2-9-9z"/><circle cx="8.5" cy="8.5" r="1.2"/></svg><span class="nav-label">Categories</span></button>
+       <button type="button" class="nav-item" data-view="payees" title="Payees"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span class="nav-label">Payees</span></button>
+       <button type="button" class="nav-item" data-view="currencies" title="Currencies"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M12 7v10M9.5 9.5h3.5a2 2 0 0 1 0 4h-2a2 2 0 0 0 0 4H15"/></svg><span class="nav-label">Currencies</span></button>
+    </div>
+   </div>
+  </nav>
+  <div class="ws-content">
  <section id="view-dashboard" class="view active">
-  <h2>Overview</h2><div class="stats"><div class="stat"><div class="value" id="statAccounts">—</div><div class="label">Accounts</div></div><div class="stat"><div class="value" id="statTransactions">—</div><div class="label">Active transactions</div></div><div class="stat"><div class="value" id="statCategories">—</div><div class="label">Categories</div></div></div><p class="muted hint">Base currency: <strong id="statBaseCurrency">—</strong> · <button type="button" data-go="currencies">Manage currencies</button></p>
-  <section class="overview-accounts"><div class="toolbar"><h3>Account balances</h3><button type="button" data-go="accounts">All accounts</button></div><p class="muted hint">Cash balances through today, shown in each account’s currency. Investment holdings and asset values are not included.</p><div id="overviewAccountGrid" class="account-grid"></div></section>
-  <section class="card"><div class="toolbar"><h3>Recent transactions</h3><button data-go="transactions">View all loaded transactions</button></div><div id="recentStatus" class="muted hint">Loading…</div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Payee</th><th>Category</th><th>Account</th><th>Type</th><th class="num">Amount</th></tr></thead><tbody id="recentBody"></tbody></table></div></section>
+  <div class="view-head"><h2>Overview</h2><p class="muted hint">Base currency <strong id="statBaseCurrency">—</strong> · <button type="button" class="link-button" data-go="currencies">Manage currencies</button></p></div>
+
+  <section class="dash-summary" aria-label="Financial summary">
+   <div class="dash-primary">
+    <span class="metric-label">Cash balance in base currency</span>
+    <strong class="metric-value" id="overviewCashTotal">—</strong>
+    <span class="metric-note" id="overviewCashNote">Open accounts, cash balances through today. Investment holdings and asset values are excluded.</span>
+   </div>
+   <dl class="dash-facts">
+    <div><dt>Open accounts</dt><dd id="overviewOpenAccounts">—</dd></div>
+    <div><dt>Closed accounts</dt><dd id="overviewClosedAccounts">—</dd></div>
+    <div><dt>Securities</dt><dd id="overviewSecurities">—</dd></div>
+    <div><dt>Assets</dt><dd id="overviewAssets">—</dd></div>
+   </dl>
+  </section>
+
+  <div class="dash-grid">
+   <section class="dash-panel" aria-label="Recorded activity">
+    <div class="toolbar"><h3>Recorded activity</h3><button type="button" class="link-button" data-go="transactions">All transactions</button></div>
+    <div class="dash-flow">
+     <div><span class="metric-label">Money in</span><strong class="metric-flow money-in" id="overviewMoneyIn">—</strong></div>
+     <div><span class="metric-label">Money out</span><strong class="metric-flow money-out" id="overviewMoneyOut">—</strong></div>
+     <div><span class="metric-label">Net</span><strong class="metric-flow" id="overviewNetFlow">—</strong></div>
+    </div>
+    <p class="metric-note" id="overviewFlowNote">Non-void transactions through today, converted to the base currency.</p>
+   </section>
+   <section class="dash-panel" aria-label="Upcoming schedules">
+    <div class="toolbar"><h3>Upcoming schedules</h3><button type="button" class="link-button" data-go="schedules">All schedules</button></div>
+    <p class="metric-note" id="overviewScheduleNote">—</p>
+    <ul class="dash-list" id="overviewScheduleList"></ul>
+   </section>
+  </div>
+
+  <section class="overview-accounts"><div class="toolbar"><h3>Account balances</h3><button type="button" class="link-button" data-go="accounts">All accounts</button></div><p class="muted hint" id="overviewAccountNote">Cash balances through today, shown in each account’s currency. Investment holdings and asset values are not included.</p><div id="overviewAccountGrid" class="account-grid"></div></section>
+
+  <section class="card"><div class="toolbar"><h3>Recent transactions</h3><button type="button" class="link-button" data-go="transactions">View all loaded transactions</button></div><div id="recentStatus" class="muted hint">Loading…</div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Payee</th><th>Category</th><th>Account</th><th>Type</th><th class="num">Amount</th></tr></thead><tbody id="recentBody"></tbody></table></div></section>
+
   <div class="warning hint">All signed-in users share this PocketBase dataset. Transactions with splits show a read-only category breakdown; asset/stock-linked transactions are read-only here. Reconciliation and `.mmb` export are not implemented.</div>
  </section>
  <section id="view-accounts" class="view"><h2>Accounts</h2><p class="muted hint">Account records from <code>ACCOUNTLIST_V1</code>. The displayed Account ID is the existing business key, not PocketBase's internal record ID.</p><div id="accountsMiniOverview" class="mini-overview" aria-label="Account summary"></div>
@@ -129,6 +188,8 @@
   <p class="muted hint">Base currency: <strong id="currencyBaseStatus" aria-live="polite">—</strong>. When none is set, use <strong>Set base</strong>. Changing an existing base currency requires MMEX desktop, because it also resets conversion rates and deletes currency history.</p>
   <div class="table-wrap"><table><thead><tr><th>Currency ID</th><th>Name</th><th>Code</th><th>Type</th><th>Prefix</th><th>Suffix</th><th>Scale</th><th>Base rate</th><th>Actions</th></tr></thead><tbody id="currenciesBody"></tbody></table></div>
  </section>
+  </div>
+ </div>
 </main>
-<script type="module" src="src/app.mjs?v=20261205-schedules"></script>
+<script type="module" src="src/app.mjs?v=20261205-nav"></script>
 </body></html>
