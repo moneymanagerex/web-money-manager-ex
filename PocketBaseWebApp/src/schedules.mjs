@@ -593,7 +593,7 @@ async function handleScheduleSubmit(event) {
       }
     }
     
-    const base = state.pbUrl;
+    const base = state.base;
     const token = state.token;
     const isTransfer = transcode === "Transfer";
     
@@ -697,7 +697,7 @@ async function toggleScheduleStatus(bdid) {
   const statusEl = $("txActionStatus");
   
   try {
-    const base = state.pbUrl;
+    const base = state.base;
     const token = state.token;
     
     const schedule = state.schedules?.find(s => Number(s.BDID) === Number(bdid));
@@ -729,7 +729,7 @@ async function deleteSchedule(bdid) {
   }
   
   try {
-    const base = state.pbUrl;
+    const base = state.base;
     const token = state.token;
     
     await api(base, `/api/collections/BILLSDEPOSITS_V1/${bdid}`, {
@@ -754,7 +754,7 @@ async function executeSchedule(bdid) {
     const schedule = state.schedules?.find(s => Number(s.BDID) === Number(bdid));
     if (!schedule) throw Error("Schedule not found");
     
-    const base = state.pbUrl;
+    const base = state.base;
     const token = state.token;
     
     // Determine the execution date (use next occurrence or today)
