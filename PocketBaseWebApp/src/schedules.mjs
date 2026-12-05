@@ -78,6 +78,15 @@ function populateSplitRows(bdid, transcode) {
   updateSplitTotal();
 }
 
+// Clear all split rows (used when switching to new form)
+function resetSplitRows() {
+  const container = $("splitRowsContainer");
+  if (!container) return;
+  container.innerHTML = "";
+  splitRowCounter = 0;
+  updateSplitTotal();
+}
+
 function addSplitRow() {
   const container = $("splitRowsContainer");
   if (!container) return;
