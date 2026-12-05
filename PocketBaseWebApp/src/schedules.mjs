@@ -377,7 +377,7 @@ async function handleScheduleSubmit(event) {
     }
     
     // Refresh workspace data
-    await loadWorkspace();
+    await reload();
     
     // Reset form
     showNewForm();
@@ -446,7 +446,7 @@ async function executeSchedule(bdid) {
     setStatus(statusEl, `Schedule #${bdid} executed. Transaction #${transId} created.`, "ok");
     
     // Refresh workspace data
-    await loadWorkspace();
+    await reload();
     
   } catch (error) {
     setStatus(statusEl, error.message, "error");
@@ -474,7 +474,7 @@ async function toggleScheduleStatus(bdid) {
     setStatus(statusEl, `Schedule #${bdid} ${newStatus.toLowerCase()}.`, "ok");
     
     // Refresh workspace data
-    await loadWorkspace();
+    await reload();
     
   } catch (error) {
     setStatus(statusEl, error.message, "error");
@@ -500,7 +500,7 @@ async function deleteSchedule(bdid) {
     setStatus(statusEl, `Schedule #${bdid} deleted.`, "ok");
     
     // Refresh workspace data
-    await loadWorkspace();
+    await reload();
     
   } catch (error) {
     setStatus(statusEl, error.message, "error");
@@ -559,7 +559,7 @@ function populateScheduleFilters() {
 }
 
 // Initialize schedules module
-export function initSchedules() {
+export function initSchedules(reload) {
   const form = $("scheduleForm");
   if (form) {
     form.addEventListener("submit", handleScheduleSubmit);

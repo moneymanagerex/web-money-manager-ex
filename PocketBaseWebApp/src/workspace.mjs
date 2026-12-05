@@ -116,7 +116,7 @@ export function initWorkspace() {
   initTransactions(loadWorkspace);
   initPayees(loadWorkspace);
   initCurrencies(loadWorkspace);
-  initSchedules();
+  initSchedules(loadWorkspace);
   loadSchedules();
   initInvestments();
   initAssets();
