@@ -58,8 +58,8 @@
 
 <main id="workspace" class="hidden">
  <header class="ws-header">
-  <div class="ws-identity"><strong id="userEmail"></strong><div id="connectedInstance" class="muted hint instance-chip"></div></div>
-  <div class="row"><button id="workspaceChangeInstance" type="button">Change instance</button><button id="logout" type="button">Log out</button></div>
+  <div class="ws-identity"><strong id="userEmail"></strong><div id="connectedInstance" class="muted hint instance-chip"></div><button id="connectionRetry" type="button" class="hidden" title="Retry connection check">↻</button></div>
+  <div class="row"><span id="connectionStatus" class="hint muted">Unknown</span><button id="workspaceChangeInstance" type="button">Change instance</button><button id="logout" type="button">Log out</button></div>
  </header>
  <div class="ws-body">
   <nav id="workspaceNav" class="ws-nav" aria-label="Sections">

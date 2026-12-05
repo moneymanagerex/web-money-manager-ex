@@ -13,13 +13,15 @@ async function api(base,path,options={},token="") {
     headers["Content-Type"]="application/json";
   if(token)
     headers.Authorization=token;
+  const fetchOptions={ ...options,headers };
   let r;
   try {
-    r=await fetch(base+path,{ ...options,headers });
+    r=await fetch(base+path,fetchOptions);
   }
   catch(e) {
-    const error=Error("Cannot reach PocketBase. Check URL, server status, network and CORS. "+e.message);
+    const error=Error("Cannot reach PocketBase. Check URL, server status, network and CORS. "+e.message, { cause: e });
     error.uncertain=true;
+    if (e.name) error.name = e.name;
     throw error;
   }
   const d=await r.json().catch(() => ({}));

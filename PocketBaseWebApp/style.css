@@ -76,6 +76,16 @@ p { margin-bottom: 12px; }
 .ws-identity { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 10px; }
 #userEmail { font-size: .95rem; }
 .instance-chip { max-width: min(60vw, 650px); overflow-wrap: anywhere; }
+#connectionRetry {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 2px 8px;
+  cursor: pointer;
+  font-size: .85rem;
+  line-height: 1.4;
+}
+#connectionRetry:hover { background: var(--accent); color: #fff; }
 
 .toolbar, .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .toolbar .row { justify-content: flex-start; }

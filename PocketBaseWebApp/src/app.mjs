@@ -6,11 +6,25 @@ import { requireCompatibleSchema } from "./schema.mjs?v=20261205-nav";
 import { resetCurrencyForm } from "./currencies.mjs?v=20261205-nav";
 import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261205-nav";
 import { resetScheduleForm } from "./schedules.mjs?v=20261205-nav";
+import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261205-nav";
 import "./setup.mjs?v=20261205-nav";
 initWorkspace();
+const HEALTH_TIMEOUT = 5000;
 async function chooseInstance(value) {
   const base=normalizeUrl(value);
-  await api(base,"/api/health");
+  const controller=new AbortController();
+  const timeoutId=setTimeout(()=>controller.abort(),HEALTH_TIMEOUT);
+  try {
+    await api(base,"/api/health",{signal:controller.signal});
+  }
+  catch(e) {
+    if(e.name==="AbortError")
+      throw Error("PocketBase health check timed out. Check URL and network.");
+    throw e;
+  }
+  finally {
+    clearTimeout(timeoutId);
+  }
   state.base=base;
   clearSplitExpansion();
   localStorage.setItem(INSTANCE_KEY,base);
@@ -19,7 +33,7 @@ async function chooseInstance(value) {
   setStatus("loginStatus","PocketBase connection verified. Sign in with your MMEX user account.","ok");
 }
 $("instanceUrl").value=localStorage.getItem(INSTANCE_KEY)||"https://ab0yt2hi73hitsy.pwz5.pocketbasecloud.com";
-$("instanceForm").addEventListener("submit",async (e) => {
+$("instanceForm").addEventListener("submit",async (e)=>{
   e.preventDefault();
   const b=$("connectButton");
   b.disabled=true;
@@ -34,26 +48,27 @@ $("instanceForm").addEventListener("submit",async (e) => {
     b.disabled=false;
   }
 });
-$("cancelInstance").addEventListener("click",() => showScreen("loginScreen"));
-$("openChangeInstance").addEventListener("click",() => {
+$("cancelInstance").addEventListener("click",()=>showScreen("loginScreen"));
+$("openChangeInstance").addEventListener("click",()=>{
   $("instanceUrl").value=state.base;
   $("cancelInstance").classList.remove("hidden");
   showScreen("instanceScreen");
   setStatus("instanceStatus","");
 });
-$("workspaceChangeInstance").addEventListener("click",() => {
+$("workspaceChangeInstance").addEventListener("click",()=>{
   logout(false);
   $("instanceUrl").value=state.base;
   $("cancelInstance").classList.remove("hidden");
   showScreen("instanceScreen");
 });
-$("openAdmin").addEventListener("click",() => {
+$("openAdmin").addEventListener("click",()=>{
   showScreen("adminScreen");
   setStatus("setupStatus","");
   $("schemaReport").textContent="Authenticate as a PocketBase Superuser to inspect the schema.";
 });
-$("adminBack").addEventListener("click",() => showScreen("loginScreen"));
+$("adminBack").addEventListener("click",()=>showScreen("loginScreen"));
 async function signIn() {
+  incrementSessionToken();
   const a=await api(state.base,"/api/collections/users/auth-with-password",{ method: "POST",body: JSON.stringify({ identity: $("email").value.trim(),password: $("password").value }) });
   $("password").value="";
   await requireCompatibleSchema(state.base,a.token);
@@ -64,6 +79,8 @@ async function signIn() {
   $("connectedInstance").textContent=state.base;
   showScreen("workspace");
   setView("dashboard");
+  setActiveBase(state.base);
+  startBackgroundHealthCheck(state.base);
   try {
     await loadWorkspace();
   }
@@ -71,7 +88,7 @@ async function signIn() {
     setStatus("recentStatus",err.message,"error");
   }
 }
-$("loginForm").addEventListener("submit",async (e) => {
+$("loginForm").addEventListener("submit",async (e)=>{
   e.preventDefault();
   const b=$("loginButton");
   b.disabled=true;
@@ -90,6 +107,8 @@ function logout(showLogin=true) {
     clearStoredToken();
   state.token="";
   state.user=null;
+  incrementSessionToken();
+  resetConnectionState();
   clearWorkspace();
   resetTransactionForm();
   $("txSearch").value=$("txFrom").value=$("txThrough").value="";
@@ -106,16 +125,66 @@ function logout(showLogin=true) {
     setStatus("loginStatus","Signed out. Your PocketBase instance is unchanged.");
   }
 }
-$("logout").addEventListener("click",() => logout(true));
-(async () => {
+$("logout").addEventListener("click",()=>logout(true));
+function showCheckingFeedback() {
+  $("connectionStatus").textContent="Checking…";
+  $("connectionStatus").className="hint status muted";
+  $("connectionRetry").classList.add("hidden");
+}
+function updateConnectionStatusUI(connected) {
+  if(connected) {
+    $("connectionStatus").textContent="Connected";
+    $("connectionStatus").className="hint muted";
+    $("connectionRetry").classList.add("hidden");
+  } else {
+    const s=getCurrentState();
+    if(s===CONNECTION_STATES.TIMEOUT) {
+      $("connectionStatus").textContent="Connection timed out";
+      $("connectionStatus").className="hint status muted";
+      $("connectionRetry").classList.remove("hidden");
+    } else if(s===CONNECTION_STATES.UNREACHABLE) {
+      $("connectionStatus").textContent="Unreachable";
+      $("connectionStatus").className="hint status muted";
+      $("connectionRetry").classList.remove("hidden");
+    }
+  }
+}
+async function updateConnectionStatus(base) {
+  // Capture identity before awaiting so we can detect stale sessions
+  const guardBase = state.base;
+  setActiveBase(base);
+  showCheckingFeedback();
+  const connected=await checkHealth(base,HEALTH_TIMEOUT);
+  // Guard: only update UI if the session/base still matches
+  if (state.base !== guardBase) return;
+  updateConnectionStatusUI(connected);
+}
+function startBackgroundHealthCheck(base) {
+  if (!base || !state.base || base !== state.base) return;
+  updateConnectionStatus(base).catch(()=>{});
+}
+function retryConnectionCheck() {
+  if(!state.base) return;
+  showCheckingFeedback();
+  updateConnectionStatus(state.base).catch(() => {
+    // Prevent unhandled rejection and stale "Checking…" UI
+    if ($("connectionStatus").textContent.includes("Checking")) {
+      $("connectionStatus").textContent="Connection error";
+      $("connectionStatus").className="hint status muted";
+    }
+    $("connectionRetry").classList.remove("hidden");
+  });
+}
+$("connectionRetry").addEventListener("click",retryConnectionCheck);
+(async ()=>{
   const saved=localStorage.getItem(INSTANCE_KEY)||$("instanceUrl").value;
   $("instanceUrl").value=saved;
   try {
     state.base=normalizeUrl(saved);
-    await api(state.base,"/api/health");
     showScreen("loginScreen");
     const savedToken=readStoredToken();
     if(savedToken) {
+      incrementSessionToken();
       let me;
       try {
         me=await api(state.base,"/api/collections/users/auth-refresh",{ method: "POST" },savedToken.token);
@@ -139,6 +208,9 @@ $("logout").addEventListener("click",() => logout(true));
       $("userEmail").textContent=me.record.email;
       $("connectedInstance").textContent=state.base;
       showScreen("workspace");
+      setView("dashboard");
+      setActiveBase(state.base);
+      startBackgroundHealthCheck(state.base);
       try {
         await loadWorkspace();
       }
