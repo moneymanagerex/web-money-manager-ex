@@ -1,5 +1,5 @@
 import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261202-schedules";
+import { fetchRecords } from "./api.mjs?v=20261202-budget-splits";
 import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261202-schedules";
 import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261202-schedules";
 import { initPayees,renderReferenceData } from "./payees.mjs?v=20261202-schedules";
@@ -23,13 +23,13 @@ async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;
   try {
-    data=await Promise.all([fetchRecords("ACCOUNTLIST_V1","ACCOUNTID"),fetchRecords("CHECKINGACCOUNT_V1","-TRANSDATE"),fetchRecords("CATEGORY_V1","CATEGNAME"),fetchRecords("PAYEE_V1","PAYEENAME"),fetchRecords("CURRENCYFORMATS_V1","CURRENCYNAME"),fetchRecords("ASSETS_V1","ASSETNAME"),fetchRecords("STOCK_V1","STOCKNAME"),fetchRecords("SPLITTRANSACTIONS_V1"),fetchRecords("TRANSLINK_V1"),fetchRecords("SHAREINFO_V1"),fetchRecords("BILLSDEPOSITS_V1","NEXTOCCURRENCEDATE"),fetchRecords("INFOTABLE_V1","",`INFONAME = "BASECURRENCYID"`)]);
+    data=await Promise.all([fetchRecords("ACCOUNTLIST_V1","ACCOUNTID"),fetchRecords("CHECKINGACCOUNT_V1","-TRANSDATE"),fetchRecords("CATEGORY_V1","CATEGNAME"),fetchRecords("PAYEE_V1","PAYEENAME"),fetchRecords("CURRENCYFORMATS_V1","CURRENCYNAME"),fetchRecords("ASSETS_V1","ASSETNAME"),fetchRecords("STOCK_V1","STOCKNAME"),fetchRecords("SPLITTRANSACTIONS_V1"),fetchRecords("TRANSLINK_V1"),fetchRecords("SHAREINFO_V1"),fetchRecords("BILLSDEPOSITS_V1","NEXTOCCURRENCEDATE"),fetchRecords("BUDGETSPLITTRANSACTIONS_V1"),fetchRecords("INFOTABLE_V1","",`INFONAME = "BASECURRENCYID"`)]);
   }
   catch(err) {
     setStatus("recentStatus","Refresh failed; displayed data may be out of date. "+err.message,"error");
     throw err;
   }
-  const [accounts,transactions,categories,payees,currencies,assets,stocks,splits,links,shares,billsDeposits,baseCurrency]=data;
+  const [accounts,transactions,categories,payees,currencies,assets,stocks,splits,links,shares,billsDeposits,budgetSplits,baseCurrency]=data;
   state.accounts=accounts;
   state.transactions=transactions;
   state.categories=categories;
@@ -51,6 +51,16 @@ async function loadWorkspace() {
   for(const list of splitsByTransaction.values())
     list.sort((a,b) => Number(a.SPLITTRANSID??0)-Number(b.SPLITTRANSID??0));
   state.splitTransactions=splitsByTransaction;
+  const budgetSplitsBySchedule=new Map();
+  for(const split of budgetSplits) {
+    const key=String(split.TRANSID);
+    if(!budgetSplitsBySchedule.has(key))
+      budgetSplitsBySchedule.set(key,[]);
+    budgetSplitsBySchedule.get(key).push(split);
+  }
+  for(const list of budgetSplitsBySchedule.values())
+    list.sort((a,b) => Number(a.SPLITTRANSID??0)-Number(b.SPLITTRANSID??0));
+  state.budgetSplitTransactions=budgetSplitsBySchedule;
   const protectedReasons=new Map();
   for(const x of links) { const k=String(x.CHECKINGACCOUNTID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"linked asset/stock"]); }
   for(const x of shares) { const k=String(x.CHECKINGACCOUNTID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"linked stock"]); }

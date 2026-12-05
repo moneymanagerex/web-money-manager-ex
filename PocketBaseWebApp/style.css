@@ -289,3 +289,18 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .split-chip { color: #8baeff; background: color-mix(in srgb, #8baeff 16%, var(--surface)); }
   .split-match-ok { color: #62d69b; }
 }
+
+/* Schedule split section in form */
+.schedule-split-section { margin: .5em 0 1em; }
+.schedule-split-row { display: grid; grid-template-columns: 2fr 1.2fr 2fr auto; gap: 4px; margin-bottom: 4px; align-items: center; }
+.schedule-split-row select,
+.schedule-split-row input { padding: 4px 6px; font-size: .84rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); }
+.schedule-split-row .remove-split-row { width: 24px; height: 24px; border: none; background: transparent; color: #b42318; font-size: 1.2rem; cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: 4px; }
+.schedule-split-row .remove-split-row:hover { background: color-mix(in srgb, #b42318 12%, var(--surface)); }
+#addSplitRowBtn { font-size: .82rem; padding: 3px 10px; }
+.show-schedule-splits { font-size: .75rem; padding: 1px 6px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface-subtle); cursor: pointer; margin-left: 4px; vertical-align: middle; }
+.show-schedule-splits:hover { background: var(--line); }
+@media (prefers-color-scheme: dark) {
+  .schedule-split-row select,
+  .schedule-split-row input { background: var(--bg); color: var(--fg); border-color: var(--line); }
+}
