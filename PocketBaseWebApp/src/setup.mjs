@@ -1,9 +1,9 @@
 import { state,$,setStatus,esc,showScreen } from "./core.mjs";
-import { api } from "./api.mjs?v=20261202-split-display";
-import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261202-split-display";
-import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261202-split-display";
-import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261202-split-display";
-import { ensureBatchEnabled } from "./batch.mjs?v=20261202-split-display";
+import { api } from "./api.mjs?v=20261205-schedules";
+import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261205-schedules";
+import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261205-schedules";
+import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261205-schedules";
+import { ensureBatchEnabled } from "./batch.mjs?v=20261205-schedules";
 let resetPreview=null;
 function clearResetPreview() {
   resetPreview=null;

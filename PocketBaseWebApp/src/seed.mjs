@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261202-split-display";
+import { api } from "./api.mjs?v=20261205-schedules";
 
 export async function loadDefaultData() {
   const response = await fetch("defaults.json");

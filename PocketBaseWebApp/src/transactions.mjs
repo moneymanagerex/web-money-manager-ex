@@ -1,8 +1,8 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261202-split-display";
-import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261202-split-display";
-import { renderMiniOverview } from "./summary.mjs?v=20261202-split-display";
-import { baseCurrencyId } from "./currencies.mjs?v=20261202-split-display";
+import { api,fetchRecords } from "./api.mjs?v=20261205-schedules";
+import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-schedules";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-schedules";
+import { baseCurrencyId } from "./currencies.mjs?v=20261205-schedules";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)

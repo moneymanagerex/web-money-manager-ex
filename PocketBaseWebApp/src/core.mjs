@@ -45,6 +45,9 @@ function clearWorkspace() {
   state.shareInfo=[];
   state.protectedTransactions=new Map();
   state.splitTransactions=new Map();
+  state.budgetSplitTransactions=new Map();
+  state.schedules=[];
+  state.baseCurrencyInfo=[];
   state.expandedSplitRows=new Set();
   state.selected=null;
   $("accountsBody").innerHTML=$("txBody").innerHTML=$("categoriesBody").innerHTML=$("payeesBody").innerHTML=$("currenciesBody").innerHTML=$("recentBody").innerHTML="";
@@ -61,12 +64,16 @@ function fmtAmount(v) {
   const n=Number(v);
   return Number.isFinite(n)? n.toLocaleString(undefined,{ maximumFractionDigits: 20 }):String(v??"");
 }
+const issuedBusinessIds=new Set();
 function newBusinessId() {
-  const used=new Set([...state.accounts.map(x => x.ACCOUNTID),...state.transactions.map(x => x.TRANSID),...state.categories.map(x => x.CATEGID),...state.payees.map(x => x.PAYEEID),...state.currencies.map(x => x.CURRENCYID)].map(String));
+  const splitIds=[...(state.splitTransactions?.values()??[]),...(state.budgetSplitTransactions?.values()??[])].flat().map(x => x.SPLITTRANSID);
+  const used=new Set([...state.accounts.map(x => x.ACCOUNTID),...state.transactions.map(x => x.TRANSID),...state.categories.map(x => x.CATEGID),...state.payees.map(x => x.PAYEEID),...state.currencies.map(x => x.CURRENCYID),...(state.schedules??[]).map(x => x.BDID),...splitIds].map(String));
   let id;
   do {
     id=Date.now()*1000+crypto.getRandomValues(new Uint16Array(1))[0]%1000;
-  } while(used.has(String(id)));
+  } while(used.has(String(id))||issuedBusinessIds.has(String(id)));
+  // Ids issued in this session stay reserved so one batch never repeats a key.
+  issuedBusinessIds.add(String(id));
   return id;
 }
 export { state,$,INSTANCE_KEY,setStatus,esc,safeHttpUrl,tokenKey,showScreen,setView,clearWorkspace,indexBy,fmtDate,fmtAmount,newBusinessId };

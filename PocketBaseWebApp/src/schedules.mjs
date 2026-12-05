@@ -1,992 +1,794 @@
-import { state,$,setStatus,esc,newBusinessId,fmtDate } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261202-budget-splits";
-import { decimal, formatDecimal, sumDecimals } from "./balances.mjs?v=20261202-budget-splits";
+import { state,$,setStatus,esc,newBusinessId,fmtDate,indexBy } from "./core.mjs";
+import { api } from "./api.mjs?v=20261205-schedules";
+import { runBatch } from "./batch.mjs?v=20261205-schedules";
+import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-schedules";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-schedules";
+import { splitDetailHtml } from "./transactions.mjs?v=20261205-schedules";
+import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261205-schedules";
+import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261205-schedules";
 
-// Recurrence interval constants (MMEX convention)
-const REPEAT_VALUES = {
-  0: "Never",
-  1: "Daily",
-  2: "Weekly",
-  3: "Monthly",
-  4: "Every 2 Months",
-  5: "Every 3 Months",
-  6: "Every 4 Months",
-  7: "Every 6 Months",
-  8: "Yearly",
-  9: "Days",
-  10: "Months",
-  11: "Business Days",
-  12: "Weekdays"
-};
+const TRANSCODE_DEPOSIT="Deposit";
+const TRANSCODE_WITHDRAWAL="Withdrawal";
+const TRANSCODE_TRANSFER="Transfer";
+const TRANSCODES=[TRANSCODE_WITHDRAWAL,TRANSCODE_DEPOSIT,TRANSCODE_TRANSFER];
 
-// Transaction code for schedule type
-const TRANSCODE_DEPOSIT = "Deposit";
-const TRANSCODE_WITHDRAWAL = "Withdrawal";
-const TRANSCODE_TRANSFER = "Transfer";
+// BILLSDEPOSITS_V1.STATUS carries the MMEX transaction status. PocketMMEX uses
+// the MMEX "Void" status to keep a schedule out of execution; "Off" is a legacy
+// PocketMMEX value kept for records created before this module was repaired.
+const STATUS_LABELS=new Map([["","Scheduled"],["R","Reconciled"],["V","Void (disabled)"],["F","Follow up"],["D","Duplicate"]]);
 
-function getRepeatText(repeats) {
-  if (repeats === null || repeats === undefined) return "—";
-  return REPEAT_VALUES[repeats] ?? `Custom (${repeats})`;
+const SCHEDULE_COLLECTION="BILLSDEPOSITS_V1";
+const BUDGET_SPLIT_COLLECTION="BUDGETSPLITTRANSACTIONS_V1";
+
+let reloadWorkspace,pendingCreate=null,editingSchedule=null,splitRowCounter=0;
+const expandedSchedules=new Set();
+
+const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;
+
+function getTypeBadge(transcode) {
+  if(transcode===TRANSCODE_DEPOSIT)
+    return '<span class="type-badge type-deposit">Deposit</span>';
+  if(transcode===TRANSCODE_WITHDRAWAL)
+    return '<span class="type-badge type-withdrawal">Withdrawal</span>';
+  if(transcode===TRANSCODE_TRANSFER)
+    return '<span class="type-badge type-transfer">Transfer</span>';
+  return '<span class="type-badge type-other">Unknown</span>';
 }
 
 function getStatusBadge(status) {
-  if (!status) return '<span class="state-label">Scheduled</span>';
-  const map = {
-    "Off": ' <span class="state-label">Off</span>',
-    "Activated": ' <span class="state-label">Activated</span>'
-  };
-  return map[status] ?? `<span class="state-label">${esc(status)}</span>`;
+  if(status==="Off")
+    return '<span class="state-label state-void">Void (off)</span>';
+  const label=STATUS_LABELS.get(status??"");
+  if(label===undefined)
+    return `<span class="state-label">${esc(status)}</span>`;
+  const className=status==="V"? " state-void":status==="R"? " state-reconciled":"";
+  return `<span class="state-label${className}">${esc(label)}</span>`;
 }
 
-// Split row management
-let splitRowCounter = 0;
+// ── Split rows ──────────────────────────────────────────────────────────────
 
-function getSplitRowHtml(categoryId = "", amount = "", notes = "") {
-  const id = `split-row-${++splitRowCounter}`;
-  return `<div class="schedule-split-row" data-split-id="${id}">
-    <select class="split-category" aria-label="Category">
-      ${state.categories.map(c => `<option value="${c.CATEGID}" ${String(c.CATEGID) === String(categoryId) ? "selected" : ""}>${c.CATEGNAME}</option>`).join("")}
-      <option value="" ${!categoryId ? "selected" : ""}>No category</option>
-    </select>
-    <input type="number" min="0" step="any" inputmode="decimal" class="split-amount" placeholder="Amount" value="${esc(amount)}" required>
-    <input type="text" class="split-notes" placeholder="Notes" value="${esc(notes)}">
+function getSplitRowHtml(split={}) {
+  const id=split.id??"";
+  const categoryId=split.CATEGID??"";
+  const hasCategory=(state.categories??[]).some(category => String(category.CATEGID)===String(categoryId));
+  const options=(state.categories??[]).map(category =>
+    `<option value="${esc(category.CATEGID)}"${String(category.CATEGID)===String(categoryId)? " selected":""}>${esc(category.CATEGNAME)}</option>`
+  ).join("");
+  const missing=categoryId!==""&&!hasCategory? `<option value="${esc(categoryId)}" selected>Missing category (${esc(categoryId)})</option>`:"";
+  const amount=split.SPLITTRANSAMOUNT??"";
+  return `<div class="schedule-split-row" data-split-id="split-row-${++splitRowCounter}" data-record-id="${esc(id)}">
+    <select class="split-category" aria-label="Category">${missing}<option value="">No category</option>${options}</select>
+    <input type="number" min="0" step="any" inputmode="decimal" class="split-amount" placeholder="Amount" value="${esc(amount)}">
+    <input type="text" class="split-notes" placeholder="Notes" value="${esc(split.NOTES??"")}">
     <button type="button" class="remove-split-row" title="Remove this split">&times;</button>
   </div>`;
 }
 
-function populateSplitRows(bdid, transcode) {
-  const container = $("splitRowsContainer");
-  if (!container) return;
-  
-  // Clear existing rows
-  container.innerHTML = "";
-  splitRowCounter = 0;
-  
-  const splits = getBudgetSplits(bdid);
-  
-  if (splits.length > 0) {
-    // Populate from existing splits
-    for (const split of splits) {
-      container.insertAdjacentHTML("beforeend", getSplitRowHtml(split.CATEGID ?? "", split.SPLITTRANSAMOUNT ?? "", split.NOTES ?? ""));
-    }
-  } else {
-    // Add one empty row by default
-    addSplitRow();
-  }
-  
-  updateTransferFields();
-  updateSplitTotal();
-}
-
-// Clear all split rows (used when switching to new form)
 function resetSplitRows() {
-  const container = $("splitRowsContainer");
-  if (!container) return;
-  container.innerHTML = "";
-  splitRowCounter = 0;
+  const container=$("splitRowsContainer");
+  if(!container)
+    return;
+  container.innerHTML="";
+  splitRowCounter=0;
   updateSplitTotal();
 }
 
-function addSplitRow() {
-  const container = $("splitRowsContainer");
-  if (!container) return;
-  container.insertAdjacentHTML("beforeend", getSplitRowHtml());
+function addSplitRow(split={}) {
+  const container=$("splitRowsContainer");
+  if(!container)
+    return;
+  container.insertAdjacentHTML("beforeend",getSplitRowHtml(split));
   updateSplitTotal();
 }
 
-function removeSplitRow(btn) {
-  const container = $("splitRowsContainer");
-  if (!container || !container.contains(btn)) return;
-  
-  const rows = container.querySelectorAll(".schedule-split-row");
-  if (rows.length <= 1) return; // Keep at least one row
-  
-  btn.closest(".schedule-split-row").remove();
+function populateSplitRows(bdid) {
+  const container=$("splitRowsContainer");
+  if(!container)
+    return;
+  container.innerHTML="";
+  splitRowCounter=0;
+  for(const split of getBudgetSplits(bdid))
+    addSplitRow(split);
+  updateSplitTotal();
+}
+
+function removeSplitRow(button) {
+  const container=$("splitRowsContainer");
+  if(!container||!container.contains(button))
+    return;
+  button.closest(".schedule-split-row").remove();
   updateSplitTotal();
 }
 
 function collectSplitData() {
-  const container = $("splitRowsContainer");
-  if (!container) return [];
-  
-  const rows = container.querySelectorAll(".schedule-split-row");
-  const splits = [];
-  
-  for (const row of rows) {
-    const catSelect = row.querySelector(".split-category");
-    const amountInput = row.querySelector(".split-amount");
-    const notesInput = row.querySelector(".split-notes");
-    
-    const categId = catSelect?.value ? Number(catSelect.value) : null;
-    const amount = amountInput?.value ? Number(amountInput.value) : null;
-    const notes = notesInput?.value ?? "";
-    
-    if (amount !== null && !isNaN(amount)) {
-      splits.push({ CATEGID: categId, SPLITTRANSAMOUNT: amount, NOTES: notes });
-    }
+  const container=$("splitRowsContainer");
+  if(!container)
+    return [];
+  const rows=[];
+  for(const row of container.querySelectorAll(".schedule-split-row")) {
+    const amountValue=row.querySelector(".split-amount")?.value??"";
+    if(!amountValue.trim())
+      continue;
+    const categoryValue=row.querySelector(".split-category")?.value??"";
+    rows.push({
+      id:row.dataset.recordId||null,
+      CATEGID:categoryValue? Number(categoryValue):null,
+      SPLITTRANSAMOUNT:parseStoredNumber(amountValue),
+      NOTES:row.querySelector(".split-notes")?.value??""
+    });
   }
-  
-  return splits;
+  return rows;
 }
 
 function calculateSplitTotal() {
-  const container = $("splitRowsContainer");
-  if (!container) return null;
-  
-  const rows = container.querySelectorAll(".schedule-split-row");
-  let total = 0n;
-  let valid = true;
-  
-  for (const row of rows) {
-    const amountInput = row.querySelector(".split-amount");
-    try {
-      total += decimal(amountInput?.value ?? "0");
-    } catch {
-      valid = false;
-    }
+  const container=$("splitRowsContainer");
+  if(!container)
+    return null;
+  try {
+    return sumDecimals([...container.querySelectorAll(".split-amount")].map(input => input.value||"0"));
   }
-  
-  return valid ? total : null;
+  catch {
+    return null;
+  }
 }
 
 function updateSplitTotal() {
-  const totalEl = $("splitTotal");
-  const total = calculateSplitTotal();
-  
-  if (total === null) {
-    totalEl.innerHTML = `<span class="muted">—</span>`;
+  const element=$("splitTotal");
+  if(!element)
+    return;
+  const total=calculateSplitTotal();
+  const count=$("splitRowsContainer")?.querySelectorAll(".schedule-split-row").length??0;
+  if(total===null) {
+    element.innerHTML='<span class="muted">Split total unavailable</span>';
     return;
   }
-  
-  const formatted = formatDecimal(total);
-  totalEl.textContent = `Split total: ${formatted}`;
+  element.textContent=count? `Split total: ${formatDecimal(total)}`:"";
 }
 
-// Toggle TOACCOUNTID visibility based on transcode
-function updateTransferFields() {
-  const isTransfer = $("scheduleTranscode").value === TRANSCODE_TRANSFER;
-  const toAccountLabel = $("scheduleToAccountLabel");
-  const toAccountSelect = $("scheduleToAccount");
-  const amountReceivedLabel = $("scheduleAmountReceivedLabel");
-  const amountReceivedInput = $("scheduleAmountReceived");
-  
-  if (toAccountLabel) toAccountLabel.classList.toggle("hidden", !isTransfer);
-  if (toAccountSelect) toAccountSelect.classList.toggle("hidden", !isTransfer);
-  if (amountReceivedLabel) amountReceivedLabel.classList.toggle("hidden", !isTransfer);
-  if (amountReceivedInput) amountReceivedInput.classList.toggle("hidden", !isTransfer);
-  
-  // When not a transfer, auto-clear received amount
-  if (!isTransfer && amountReceivedInput) {
-    amountReceivedInput.value = "";
-  }
-  
-  // Update split row categories based on whether it's a transfer
-  updateSplitRowCategories(isTransfer);
+function sameAmount(left,right) {
+  const scale=Math.max(left.scale,right.scale);
+  return left.units*10n**BigInt(scale-left.scale)===right.units*10n**BigInt(scale-right.scale);
 }
 
-function updateSplitRowCategories(isTransfer) {
-  const container = $("splitRowsContainer");
-  if (!container) return;
-  
-  for (const row of container.querySelectorAll(".split-category")) {
-    const currentVal = row.value;
-    // Transfer type schedules use categories for split breakdowns
-    // Keep current value if valid
-    if (currentVal && !row.querySelector(`option[value="${currentVal}"]`)) {
-      const opt = document.createElement("option");
-      opt.value = currentVal;
-      opt.textContent = `Missing (${currentVal})`;
-      row.appendChild(opt);
+function splitRequests(original,desired,bdid) {
+  const byId=new Map(original.filter(split => split.id).map(split => [split.id,split]));
+  const kept=new Set(),requests=[];
+  for(const split of desired) {
+    const body={ CATEGID:split.CATEGID,SPLITTRANSAMOUNT:split.SPLITTRANSAMOUNT,NOTES:split.NOTES };
+    const existing=split.id? byId.get(split.id):null;
+    if(existing) {
+      kept.add(existing.id);
+      const changed=Number(existing.CATEGID??0)!==Number(body.CATEGID??0)||
+        Number(existing.SPLITTRANSAMOUNT??0)!==Number(body.SPLITTRANSAMOUNT??0)||
+        String(existing.NOTES??"")!==String(body.NOTES??"");
+      if(changed)
+        requests.push({ method:"PATCH",url:recordPath(BUDGET_SPLIT_COLLECTION,existing.id),body });
     }
-    row.value = currentVal;
+    else {
+      requests.push({
+        method:"POST",
+        url:recordPath(BUDGET_SPLIT_COLLECTION),
+        body: { SPLITTRANSID:newBusinessId(),TRANSID:bdid,...body }
+      });
+    }
+  }
+  for(const split of original)
+    if(split.id&&!kept.has(split.id))
+      requests.push({ method:"DELETE",url:recordPath(BUDGET_SPLIT_COLLECTION,split.id) });
+  return requests;
+}
+
+// ── Form helpers ────────────────────────────────────────────────────────────
+
+function getBudgetSplits(bdid) {
+  return state.budgetSplitTransactions?.get(String(bdid))??[];
+}
+
+function updateTransferFields() {
+  const isTransfer=$("scheduleTranscode").value===TRANSCODE_TRANSFER;
+  $("scheduleToAccountLabel")?.classList.toggle("hidden",!isTransfer);
+  $("scheduleAmountReceivedLabel")?.classList.toggle("hidden",!isTransfer);
+  if(!isTransfer)
+    $("scheduleAmountReceived").value="";
+}
+
+function updateNumOccurrencesField(resetOnModeChange=false) {
+  const option=repeatOption(Number($("scheduleRepeat").value));
+  const label=$("scheduleNumOccurrencesLabel");
+  const input=$("scheduleNumOccurrences");
+  if(!label||!input)
+    return;
+  const nextMode=option?.interval? "interval":"count";
+  if(resetOnModeChange&&input.dataset.mode!==nextMode&&input.dataset.mode!==undefined)
+    input.value="";
+  input.dataset.mode=nextMode;
+  if(option?.interval) {
+    label.textContent=option.unit==="months"? "Interval (months)":"Interval (days)";
+    input.placeholder="1";
+  }
+  else {
+    label.textContent="Number of occurrences";
+    input.placeholder="Empty = unlimited";
   }
 }
 
-// Render expandable split detail in schedule list
-function renderScheduleSplitDetail(bdid) {
-  const splits = getBudgetSplits(bdid);
-  if (!splits || splits.length === 0) return "";
-  
-  const categoryMap = new Map();
-  for (const cat of state.categories || []) {
-    categoryMap.set(String(cat.CATEGID), cat);
+function selectValue(id,value,label) {
+  const select=$(id),v=String(value??"");
+  if(!select)
+    return;
+  if(v&&![...select.options].some(option => option.value===v)) {
+    const option=document.createElement("option");
+    option.value=v;
+    option.textContent=`Missing ${label} (${v})`;
+    select.append(option);
   }
-  
-  let total = null;
-  try { total = sumDecimals(splits.map(s => s.SPLITTRANSAMOUNT)); } catch { total = null; }
-  
-  const rows = splits.map(split => {
-    const catId = Number(split.CATEGID);
-    const hasCategory = Number.isSafeInteger(catId) && catId > 0;
-    const category = hasCategory ? categoryMap.get(String(split.CATEGID)) : null;
-    
-    let amountText = "Invalid";
-    try {
-      const d = decimal(split.SPLITTRANSAMOUNT);
-      amountText = formatDecimal(d);
-    } catch {}
-    
-    const catName = !hasCategory ? "—" : category ? esc(category.CATEGNAME) : `Missing (${esc(String(split.CATEGID))})`;
-    const notes = esc(split.NOTES ?? "");
-    
-    return `<tr><td>${catName}</td><td class="num">${esc(amountText)}</td><td>${notes}</td></tr>`;
-  }).join("");
-  
-  const totalText = total !== null ? formatDecimal(total) : "Unavailable";
-  
-  return `<div class="schedule-split-detail"><table class="split-table"><thead><tr><th>Category</th><th class="num">Amount</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table><div class="split-total"><strong>Total: ${esc(totalText)}</strong></div></div>`;
+  select.value=v;
 }
 
-function getTypeBadge(transcode) {
-  if (transcode === TRANSCODE_DEPOSIT) return '<span class="type-badge type-deposit">Deposit</span>';
-  if (transcode === TRANSCODE_WITHDRAWAL) return '<span class="type-badge type-withdrawal">Withdrawal</span>';
-  if (transcode === TRANSCODE_TRANSFER) return '<span class="type-badge type-transfer">Transfer</span>';
-  return '<span class="type-badge type-other">Unknown</span>';
+function setOptions(id,rows,key,name,emptyValue,emptyLabel,missingLabel) {
+  const select=$(id);
+  if(!select)
+    return;
+  const selected=select.value;
+  const items=rows.length? rows.map(row => `<option value="${esc(row[key])}">${esc(row[name])}</option>`).join(""):`<option value="">${esc(missingLabel)}</option>`;
+  select.innerHTML=`<option value="${esc(emptyValue)}">${esc(emptyLabel)}</option>${items}`;
+  if(selected&&![...select.options].some(option => option.value===selected)) {
+    const option=document.createElement("option");
+    option.value=selected;
+    option.textContent=`Missing reference (${selected})`;
+    select.append(option);
+  }
+  select.value=selected;
 }
 
-function getAmountParts(amount) {
-  const val = Number(amount);
-  if (!Number.isFinite(val)) return { text: "—", tone: "neutral" };
-  const formatted = Math.abs(val).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
+function populateScheduleSelects() {
+  setOptions("scheduleAccount",state.accounts??[],"ACCOUNTID","ACCOUNTNAME","","(No account)","No accounts available");
+  setOptions("scheduleToAccount",state.accounts??[],"ACCOUNTID","ACCOUNTNAME","","(No account)","No accounts available");
+  setOptions("schedulePayee",state.payees??[],"PAYEEID","PAYEENAME","-1","(No payee)","No payees available");
+  setOptions("scheduleCategory",state.categories??[],"CATEGID","CATEGNAME","","No category","No categories available");
+}
+
+function defaultCategoryForPayee(payeeId,payees,categories) {
+  const payee=payees.find(item => String(item.PAYEEID)===String(payeeId));
+  const category=payee&&categories.find(item => Number(item.CATEGID)>0&&String(item.CATEGID)===String(payee.CATEGID));
+  return category? String(category.CATEGID):null;
+}
+
+function showEditForm(schedule) {
+  editingSchedule=schedule;
+  pendingCreate=null;
+  $("scheduleRecordId").value=schedule.BDID??"";
+  $("scheduleTranscode").value=schedule.TRANSCODE||TRANSCODE_WITHDRAWAL;
+  $("scheduleDate").value=fmtDate(schedule.NEXTOCCURRENCEDATE||schedule.TRANSDATE);
+  populateScheduleSelects();
+  selectValue("scheduleAccount",schedule.ACCOUNTID,"account");
+  selectValue("scheduleToAccount",schedule.TOACCOUNTID||"","account");
+  selectValue("schedulePayee",Number(schedule.PAYEEID)>0? schedule.PAYEEID:-1,"payee");
+  selectValue("scheduleCategory",Number(schedule.CATEGID)>0? schedule.CATEGID:"","category");
+  $("scheduleAmount").value=schedule.TRANSAMOUNT??"";
+  $("scheduleAmountReceived").value=schedule.TOTRANSAMOUNT??"";
+  $("scheduleNotes").value=schedule.NOTES??"";
+  $("scheduleStatus").value=schedule.STATUS==="Off"? "V":schedule.STATUS??"";
+  const repeatValue=Number(schedule.REPEATS);
+  const frequency=repeatValue>=0? repeatValue%100:REPEAT_FREQ.ONCE;
+  const repeatSelect=$("scheduleRepeat");
+  if(![...repeatSelect.options].some(option => Number(option.value)===frequency)) {
+    const option=document.createElement("option");
+    option.value=String(frequency);
+    option.textContent=`Unsupported (${frequency})`;
+    repeatSelect.append(option);
+  }
+  repeatSelect.value=String(frequency);
+  $("scheduleNumOccurrences").value=Number(schedule.NUMOCCURRENCES)>0? schedule.NUMOCCURRENCES:"";
+  updateTransferFields();
+  updateNumOccurrencesField();
+  populateSplitRows(schedule.BDID);
+  $("scheduleFormTitle").textContent=`Edit schedule ${schedule.BDID}`;
+  $("saveScheduleButton").textContent="Save changes";
+  $("cancelScheduleEdit").classList.remove("hidden");
+  const panel=$("scheduleFormPanel");
+  if(panel)
+    panel.open=true;
+  $("scheduleFormTitle").scrollIntoView({ behavior:"smooth",block:"start" });
+}
+
+function resetScheduleForm(open=true) {
+  editingSchedule=null;
+  pendingCreate=null;
+  $("scheduleRecordId").value="";
+  $("scheduleTranscode").value=TRANSCODE_WITHDRAWAL;
+  $("scheduleDate").value=localToday();
+  populateScheduleSelects();
+  $("scheduleAccount").value="";
+  $("scheduleToAccount").value="";
+  $("schedulePayee").value="-1";
+  $("scheduleCategory").value="";
+  $("scheduleAmount").value="";
+  $("scheduleAmountReceived").value="";
+  $("scheduleNotes").value="";
+  $("scheduleStatus").value="";
+  $("scheduleRepeat").value=String(REPEAT_FREQ.MONTHLY);
+  $("scheduleNumOccurrences").value="";
+  updateTransferFields();
+  updateNumOccurrencesField();
+  resetSplitRows();
+  $("scheduleFormTitle").textContent="New scheduled transaction";
+  $("saveScheduleButton").textContent="Create schedule";
+  $("cancelScheduleEdit").classList.add("hidden");
+  const panel=$("scheduleFormPanel");
+  if(panel&&open)
+    panel.open=true;
+}
+
+function showNewForm() {
+  resetScheduleForm();
+}
+
+function schedulePayload() {
+  const code=$("scheduleTranscode").value;
+  const account=Number($("scheduleAccount").value);
+  const destination=Number($("scheduleToAccount").value);
+  const date=$("scheduleDate").value;
+  const option=repeatOption(Number($("scheduleRepeat").value));
+
+  if(!TRANSCODES.includes(code))
+    throw Error("Choose a supported transaction type.");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))
+    throw Error("Enter a valid date.");
+  if(!state.accounts.some(item => Number(item.ACCOUNTID)===account))
+    throw Error("Choose an existing account.");
+
+  const amount=parseStoredNumber($("scheduleAmount").value);
+  if(!Number.isFinite(amount)||amount<=0)
+    throw Error("Enter an amount greater than zero.");
+
+  let received=null;
+  if(code===TRANSCODE_TRANSFER) {
+    if(!state.accounts.some(item => Number(item.ACCOUNTID)===destination)||account===destination)
+      throw Error("Choose a different destination account.");
+    const entered=$("scheduleAmountReceived").value.trim();
+    received=entered? parseStoredNumber(entered):amount;
+    if(!Number.isFinite(received)||received<=0)
+      throw Error("Enter an amount received greater than zero.");
+  }
+
+  const payee=Number($("schedulePayee").value);
+  if(payee!==-1&&!state.payees.some(item => Number(item.PAYEEID)===payee))
+    throw Error("Choose an existing payee.");
+  const category=$("scheduleCategory").value? Number($("scheduleCategory").value):null;
+  if(category!==null&&!state.categories.some(item => Number(item.CATEGID)===category))
+    throw Error("Choose an existing category.");
+  if(!STATUS_LABELS.has($("scheduleStatus").value))
+    throw Error("Choose a supported schedule status.");
+  if(!option)
+    throw Error("Choose a supported repeat type.");
+
+  let numOccurrences;
+  if(option.interval) {
+    const interval=Number($("scheduleNumOccurrences").value||1);
+    if(!Number.isInteger(interval)||interval<1)
+      throw Error("Enter an interval of one or more periods.");
+    numOccurrences=interval;
+  }
+  else
+    numOccurrences=parseNumOccurrences($("scheduleNumOccurrences").value);
+
+  const splits=collectSplitData();
+  let splitTotalDecimal=null;
+  if(splits.length) {
+    if(splits.some(split => !split.CATEGID))
+      throw Error("Choose a category for every split row.");
+    splitTotalDecimal=sumDecimals(splits.map(split => split.SPLITTRANSAMOUNT));
+    const amountDecimal=decimal(String(amount));
+    if(!sameAmount(splitTotalDecimal,amountDecimal))
+      throw Error(`Split total (${formatDecimal(splitTotalDecimal)}) does not match the schedule amount (${formatDecimal(amountDecimal)}).`);
+  }
+
   return {
-    text: val >= 0 ? `+${formatted}` : `−${formatted}`,
-    tone: val >= 0 ? "in" : "out"
+    payload: {
+      ACCOUNTID:account,
+      TOACCOUNTID:code===TRANSCODE_TRANSFER? destination:null,
+      PAYEEID:payee,
+      TRANSCODE:code,
+      CATEGID:splits.length? null:category,
+      TRANSAMOUNT:amount,
+      TOTRANSAMOUNT:code===TRANSCODE_TRANSFER? received:null,
+      NOTES:$("scheduleNotes").value,
+      STATUS:$("scheduleStatus").value,
+      // Editing keeps the MMEX auto-execution mode stored in the hundreds digits.
+      REPEATS:editingSchedule? Math.floor(Math.max(0,Number(editingSchedule.REPEATS??0))/100)*100+Number($("scheduleRepeat").value):Number($("scheduleRepeat").value),
+      NUMOCCURRENCES:numOccurrences,
+      TRANSDATE:date,
+      NEXTOCCURRENCEDATE:date
+    },
+    splits
   };
 }
 
-function lookupName(map, idField, record) {
-  if (!record) return "—";
-  return esc(record[idField] ?? "");
+function normalizeOriginal(schedule) {
+  const transfer=schedule.TRANSCODE===TRANSCODE_TRANSFER;
+  return {
+    ...schedule,
+    ACCOUNTID:Number(schedule.ACCOUNTID),
+    TOACCOUNTID:transfer? Number(schedule.TOACCOUNTID):null,
+    TOTRANSAMOUNT:transfer? Number(schedule.TOTRANSAMOUNT):null,
+    PAYEEID:Number(schedule.PAYEEID)>0? Number(schedule.PAYEEID):-1,
+    CATEGID:Number(schedule.CATEGID)>0? Number(schedule.CATEGID):null,
+    STATUS:schedule.STATUS==="Off"? "V":schedule.STATUS??"",
+    NOTES:schedule.NOTES??"",
+    TRANSAMOUNT:Number(schedule.TRANSAMOUNT??0),
+    TRANSDATE:fmtDate(schedule.TRANSDATE),
+    NEXTOCCURRENCEDATE:fmtDate(schedule.NEXTOCCURRENCEDATE),
+    REPEATS:Number(schedule.REPEATS??0),
+    NUMOCCURRENCES:Number(schedule.NUMOCCURRENCES??-1)
+  };
 }
 
-// Calculate next occurrence date based on recurrence
-function calculateNextOccurrence(transDate, repeats, numOccurrences) {
-  if (!transDate || repeats === null || repeats === undefined) return null;
-  
-  const date = new Date(transDate + "T00:00:00Z");
-  if (isNaN(date.getTime())) return null;
-  
-  // Handle finite occurrences
-  if (numOccurrences !== null && numOccurrences !== undefined && numOccurrences > 0) {
-    // We need to count how many have already occurred
-    // For simplicity, decrement numOccurrences
-    if (numOccurrences <= 1) return null; // No more occurrences
+function changedScheduleFields(payload,schedule) {
+  const original=normalizeOriginal(schedule);
+  return Object.fromEntries(Object.entries(payload).filter(([field,value]) => value!==original[field]));
+}
+
+function checkScheduleEditable(schedule) {
+  const key=Number(schedule?.BDID);
+  if(!Number.isSafeInteger(key)||key<=0)
+    throw Error("Invalid schedule ID; cannot verify.");
+  if(!schedule?.id)
+    throw Error("Schedule record id is missing; refresh the data.");
+}
+
+async function reloadAfterMutation(message,statusId="scheduleFormStatus") {
+  try {
+    await reloadWorkspace();
+    setStatus(statusId,message,"ok");
   }
-  
-  switch (repeats) {
-    case 1: // Daily
-      date.setDate(date.getDate() + 1);
-      break;
-    case 2: // Weekly
-      date.setDate(date.getDate() + 7);
-      break;
-    case 3: // Monthly
-      date.setMonth(date.getMonth() + 1);
-      break;
-    case 4: // Every 2 Months
-      date.setMonth(date.getMonth() + 2);
-      break;
-    case 5: // Every 3 Months
-      date.setMonth(date.getMonth() + 3);
-      break;
-    case 6: // Every 4 Months
-      date.setMonth(date.getMonth() + 4);
-      break;
-    case 7: // Every 6 Months
-      date.setMonth(date.getMonth() + 6);
-      break;
-    case 8: // Yearly
-      date.setFullYear(date.getFullYear() + 1);
-      break;
-    case 11: // Business Days
-      date.setDate(date.getDate() + 1);
-      // Skip weekends
-      while (date.getDay() === 0 || date.getDay() === 6) {
-        date.setDate(date.getDate() + 1);
-      }
-      break;
-    case 12: // Weekdays
-      date.setDate(date.getDate() + 1);
-      if (date.getDay() === 6) date.setDate(date.getDate() + 2);
-      if (date.getDay() === 0) date.setDate(date.getDate() + 1);
-      break;
-    default:
-      return null;
+  catch(error) {
+    setStatus(statusId,`${message} Refresh failed: ${error.message}. Use Refresh data before making further changes.`,"error");
   }
-  
-  return date.toISOString().slice(0, 10);
 }
 
-// Track expanded schedule rows for split details
-const expandedSchedules = new Set();
-
-// Toggle schedule row expansion
-function toggleScheduleRow(bdid) {
-  const key = String(bdid);
-  if (expandedSchedules.has(key)) expandedSchedules.delete(key);
-  else expandedSchedules.add(key);
-}
-
-// Render schedules table
-function renderSchedules(schedules) {
-  const tbody = $("schedulesBody");
-  if (!tbody) return;
-  
-  const accountMap = new Map();
-  for (const acc of state.accounts || []) {
-    accountMap.set(String(acc.ACCOUNTID), acc);
+async function refreshAfterFailure() {
+  try {
+    await reloadWorkspace();
   }
-  
-  const payeeMap = new Map();
-  for (const payee of state.payees || []) {
-    payeeMap.set(String(payee.PAYEEID), payee);
+  catch {
+    // The failure message already tells the user to refresh.
   }
-  
-  const categoryMap = new Map();
-  for (const cat of state.categories || []) {
-    categoryMap.set(String(cat.CATEGID), cat);
+}
+
+async function reportAfterAction(statusId,message,success=true) {
+  try {
+    await reloadWorkspace();
+    setStatus(statusId,message,success? "ok":"error");
   }
-  
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayStr = today.toISOString().slice(0, 10);
-  
-  // Filter and sort schedules
-  let filtered = [...schedules];
-  
-  // Apply search filter
-  const search = ($("scheduleSearch")?.value || "").toLowerCase().trim();
-  if (search) {
-    filtered = filtered.filter(s => {
-      const account = accountMap.get(String(s.ACCOUNTID));
-      const payee = payeeMap.get(String(s.PAYEEID));
-      return (
-        (account && account.ACCOUNTNAME.toLowerCase().includes(search)) ||
-        (payee && payee.PAYEENAME.toLowerCase().includes(search)) ||
-        String(s.BDID).includes(search) ||
-        (s.NOTES && s.NOTES.toLowerCase().includes(search))
-      );
-    });
+  catch(error) {
+    setStatus(statusId,`${message} Refresh failed: ${error.message}. Use Refresh data to reload the list.`,"error");
   }
-  
-  // Apply account filter
-  const accountFilter = $("scheduleAccountFilter")?.value;
-  if (accountFilter) {
-    filtered = filtered.filter(s => String(s.ACCOUNTID) === accountFilter);
-  }
-  
-  // Sort by next occurrence date
-  filtered.sort((a, b) => {
-    const dateA = a.NEXTOCCURRENCEDATE || a.TRANSDATE || "";
-    const dateB = b.NEXTOCCURRENCEDATE || b.TRANSDATE || "";
-    return dateA.localeCompare(dateB);
-  });
-  
-  if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state muted">No scheduled transactions found. Create one using the form above.</div></td></tr>`;
-    return;
-  }
-  
-  tbody.innerHTML = filtered.map(schedule => {
-    const account = accountMap.get(String(schedule.ACCOUNTID));
-    const payee = payeeMap.get(String(schedule.PAYEEID));
-    const category = schedule.CATEGID ? categoryMap.get(String(schedule.CATEGID)) : null;
-    
-    // Get budget splits for this schedule
-    const budgetSplits = getBudgetSplits(schedule.BDID);
-    const splitCount = budgetSplits?.length ?? 0;
-    const expanded = expandedSchedules.has(String(schedule.BDID));
-    
-    // Transfer display
-    const isTransfer = schedule.TRANSCODE === "Transfer";
-    const displayType = isTransfer ? `Transfer · ${account?.ACCOUNTNAME ?? "?"} → ${payee?.PAYEENAME ?? "?"}` : schedule.TRANSCODE;
-    
-    const nextDate = schedule.NEXTOCCURRENCEDATE || schedule.TRANSDATE || "—";
-    const amountParts = getAmountParts(schedule.TRANSAMOUNT);
-    const isOverdue = schedule.NEXTOCCURRENCEDATE && schedule.NEXTOCCURRENCEDATE < todayStr && schedule.STATUS !== "Off";
-    
-    const toggleBtn = splitCount ? ` <button type="button" class="show-schedule-splits" data-bdid="${esc(schedule.BDID)}" aria-expanded="${expanded}">${expanded ? "Hide splits" : `Show splits (${splitCount})`}</button>` : "";
-    
-    const mainRow = `<tr>
-      <td>${esc(schedule.BDID)}</td>
-      <td>${getTypeBadge(schedule.TRANSCODE)}</td>
-      <td>${esc(fmtDate(schedule.TRANSDATE))}</td>
-      <td>${esc(lookupName(accountMap, "ACCOUNTNAME", account))}</td>
-      <td>${esc(lookupName(payeeMap, "PAYEENAME", payee))}</td>
-      <td class="num amount-cell"><span class="money-${amountParts.tone}">${amountParts.text}</span></td>
-      <td>${getRepeatText(schedule.REPEATS)}${schedule.NUMOCCURRENCES && schedule.NUMOCCURRENCES > 0 ? ` (${schedule.NUMOCCURRENCES})` : ""}</td>
-      <td${isOverdue ? ' style="color:#b42318;font-weight:600"' : ''}>${esc(fmtDate(nextDate))}</td>
-      <td>${getStatusBadge(schedule.STATUS)}</td>
-      <td>
-        <div class="row">
-          <button type="button" data-schedule-action="execute" data-bdid="${esc(schedule.BDID)}" ${isOverdue || !schedule.NEXTOCCURRENCEDATE ? '' : 'disabled'} title="Execute this scheduled transaction">Execute</button>
-          <button type="button" data-schedule-action="edit" data-bdid="${esc(schedule.BDID)}" title="Edit this schedule">Edit</button>
-          <button type="button" data-schedule-action="toggle" data-bdid="${esc(schedule.BDID)}" title="${schedule.STATUS === 'Off' ? 'Activate' : 'Deactivate'}">${schedule.STATUS === "Off" ? "Activate" : "Off"}</button>
-          <button type="button" data-schedule-action="delete" data-bdid="${esc(schedule.BDID)}" title="Delete this schedule">Delete</button>
-        </div>
-      </td>
-    </tr>`;
-    
-    const detailRow = splitCount && expanded ? `<tr class="split-detail-row"><td colspan="9">${renderScheduleSplitDetail(schedule.BDID)}</td></tr>` : "";
-    return mainRow + detailRow;
-  }).join("");
-  
-  // Update count badge
-  const countEl = $("tabSchedulesCount");
-  if (countEl) countEl.textContent = filtered.length;
 }
 
-// Populate account dropdown for new/edit form
-function populateScheduleAccounts(selectEl, selectedId) {
-  if (!selectEl) return;
-  selectEl.innerHTML = '<option value="">(No account)</option>' +
-    (state.accounts || []).sort((a, b) => (a.ACCOUNTNAME || "").localeCompare(b.ACCOUNTNAME || ""))
-      .map(acc => `<option value="${acc.ACCOUNTID}" ${String(acc.ACCOUNTID) === String(selectedId) ? "selected" : ""}>${esc(acc.ACCOUNTNAME)}</option>`)
-      .join("");
+async function findScheduleByBdid(bdid) {
+  const result=await api(state.base,`/api/collections/${SCHEDULE_COLLECTION}/records?perPage=1&filter=${encodeURIComponent(`BDID = ${bdid}`)}`,{},state.token);
+  return result.items?.[0]??null;
 }
 
-// Populate payee dropdown for new/edit form
-function populateSchedulePayees(selectEl, selectedId) {
-  if (!selectEl) return;
-  selectEl.innerHTML = '<option value="-1">(No payee)</option>' +
-    (state.payees || []).sort((a, b) => (a.PAYEENAME || "").localeCompare(b.PAYEENAME || ""))
-      .map(payee => `<option value="${payee.PAYEEID}" ${String(payee.PAYEEID) === String(selectedId) ? "selected" : ""}>${esc(payee.PAYEENAME)}</option>`)
-      .join("");
-}
-
-// Populate category dropdown for new/edit form
-function populateScheduleCategories(selectEl, selectedId) {
-  if (!selectEl) return;
-  selectEl.innerHTML = '<option value="">No category</option>' +
-    (state.categories || []).sort((a, b) => (a.CATEGNAME || "").localeCompare(b.CATEGNAME || ""))
-      .map(cat => `<option value="${cat.CATEGID}" ${String(cat.CATEGID) === String(selectedId) ? "selected" : ""}>${esc(cat.CATEGNAME)}</option>`)
-      .join("");
-}
-
-// Populate "to account" dropdown for Transfer type schedules
-function populateScheduleToAccounts(selectEl, selectedId) {
-  if (!selectEl) return;
-  selectEl.innerHTML = '<option value="">(No account)</option>' +
-    (state.accounts || []).sort((a, b) => (a.ACCOUNTNAME || "").localeCompare(b.ACCOUNTNAME || ""))
-      .map(acc => `<option value="${acc.ACCOUNTID}" ${String(acc.ACCOUNTID) === String(selectedId) ? "selected" : ""}>${esc(acc.ACCOUNTNAME)}</option>`)
-      .join("");
-}
-
-// Get budget splits for a schedule BDID
-function getBudgetSplits(bdid) {
-  return state.budgetSplitTransactions?.get(String(bdid)) ?? [];
-}
-
-// Show edit form for a schedule
-function showEditForm(schedule) {
-  $("scheduleRecordId").value = schedule.BDID || "";
-  $("scheduleTranscode").value = schedule.TRANSCODE || TRANSCODE_WITHDRAWAL;
-  $("scheduleDate").value = schedule.TRANSDATE || new Date().toISOString().slice(0, 10);
-  populateScheduleAccounts($("scheduleAccount"), schedule.ACCOUNTID);
-  populateSchedulePayees($("schedulePayee"), schedule.PAYEEID);
-  
-  const catSelect = $("scheduleCategory");
-  populateScheduleCategories(catSelect, schedule.CATEGID);
-  
-  $("scheduleAmount").value = schedule.TRANSAMOUNT ?? "";
-  $("scheduleAmountReceived").value = schedule.TOTRANSAMOUNT ?? "";
-  $("scheduleNotes").value = schedule.NOTES || "";
-  $("scheduleStatus").value = schedule.STATUS || "";
-  $("scheduleRepeat").value = schedule.REPEATS ?? "";
-  $("scheduleNumOccurrences").value = schedule.NUMOCCURRENCES ?? "";
-  
-  // Toggle to account visibility and populate for transfers
-  updateTransferFields();
-  if ($("scheduleTranscode").value === TRANSCODE_TRANSFER) {
-    populateScheduleToAccounts($("scheduleToAccount"), schedule.TOACCOUNTID);
-  }
-  
-  // Populate split rows
-  populateSplitRows(schedule.BDID, schedule.TRANSCODE);
-  
-  $("scheduleFormTitle").textContent = "Edit scheduled transaction";
-  $("saveScheduleButton").textContent = "Update schedule";
-  $("cancelScheduleEdit").classList.remove("hidden");
-  
-  // Open the form panel
-  const panel = $("scheduleFormPanel");
-  if (panel) panel.open = true;
-}
-
-// Reset and show new form
-function showNewForm() {
-  $("scheduleRecordId").value = "";
-  $("scheduleTranscode").value = TRANSCODE_WITHDRAWAL;
-  $("scheduleDate").value = new Date().toISOString().slice(0, 10);
-  populateScheduleAccounts($("scheduleAccount"), "");
-  populateSchedulePayees($("schedulePayee"), "-1");
-  populateScheduleCategories($("scheduleCategory"), "");
-  $("scheduleAmount").value = "";
-  $("scheduleAmountReceived").value = "";
-  $("scheduleNotes").value = "";
-  $("scheduleStatus").value = "";
-  $("scheduleRepeat").value = 3; // Default: Monthly
-  $("scheduleNumOccurrences").value = "";
-  
-  updateTransferFields();
-  resetSplitRows();
-  
-  $("scheduleFormTitle").textContent = "New scheduled transaction";
-  $("saveScheduleButton").textContent = "Create schedule";
-  $("cancelScheduleEdit").classList.add("hidden");
-  
-  const panel = $("scheduleFormPanel");
-  if (panel) panel.open = true;
-}
-
-// Handle form submission (create or update)
 async function handleScheduleSubmit(event) {
   event.preventDefault();
-  const statusEl = $("scheduleFormStatus");
-  const submitBtn = $("saveScheduleButton");
-  
+  const statusId="scheduleFormStatus";
+  const submitBtn=$("saveScheduleButton");
   try {
-    submitBtn.disabled = true;
-    
-    const recordId = $("scheduleRecordId").value;
-    const transcode = $("scheduleTranscode").value;
-    const date = $("scheduleDate").value;
-    const accountId = $("scheduleAccount").value;
-    const toAccountId = $("scheduleToAccount")?.value;
-    const payeeId = $("schedulePayee").value;
-    const categoryId = $("scheduleCategory").value;
-    const amount = $("scheduleAmount").value;
-    const amountReceived = $("scheduleAmountReceived")?.value;
-    const notes = $("scheduleNotes").value.trim();
-    const status = $("scheduleStatus").value || "";
-    const repeats = $("scheduleRepeat").value ? Number($("scheduleRepeat").value) : null;
-    const numOccurrences = $("scheduleNumOccurrences").value ? Number($("scheduleNumOccurrences").value) : null;
-    
-    // Validation
-    if (!date) throw Error("Date is required");
-    if (transcode !== "Transfer" && !accountId) throw Error("Account is required");
-    if (transcode === "Transfer" && (!accountId || !toAccountId)) throw Error("Both source and destination accounts are required");
-    if (transcode === "Transfer" && String(accountId) === String(toAccountId)) throw Error("Source and destination must differ");
-    if (!payeeId || Number(payeeId) < 0) throw Error("Payee is required");
-    if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) throw Error("Valid amount is required");
-    if (transcode === "Transfer" && (!amountReceived || isNaN(Number(amountReceived)) || Number(amountReceived) <= 0)) throw Error("Enter a valid received amount for transfers");
-    if (!["", "Off", "Activated"].includes(status)) throw Error("Invalid status");
-    
-    // Collect splits
-    const splits = collectSplitData();
-    if (splits.length === 0) throw Error("At least one split category is required");
-    
-    // Validate split total matches schedule amount
-    const splitTotal = calculateSplitTotal();
-    if (splitTotal !== null) {
-      const schedAmount = decimal(amount);
-      const scale = Math.max(schedAmount.scale, splitTotal.scale);
-      const same = splitTotal.units * 10n ** BigInt(scale - splitTotal.scale) ===
-                   schedAmount.units * 10n ** BigInt(scale - schedAmount.scale);
-      if (!same) {
-        const formattedSched = formatDecimal(schedAmount);
-        const formattedTotal = formatDecimal(splitTotal);
-        throw Error(`Split total (${formattedTotal}) does not match schedule amount (${formattedSched})`);
-      }
-    }
-    
-    const base = state.base;
-    const token = state.token;
-    const isTransfer = transcode === "Transfer";
-    
-    if (recordId) {
-      // Update existing schedule
-      
-      // 1. PATCH main record
-      await api(base, `/api/collections/BILLSDEPOSITS_V1/${encodeURIComponent(recordId)}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          TRANSCODE: transcode,
-          ACCOUNTID: Number(accountId),
-          TOACCOUNTID: isTransfer ? Number(toAccountId) : null,
-          PAYEEID: Number(payeeId),
-          CATEGID: categoryId ? Number(categoryId) : null,
-          TRANSAMOUNT: Number(amount),
-          TOTRANSAMOUNT: isTransfer ? Number(amountReceived) : null,
-          NOTES: notes,
-          STATUS: status,
-          REPEATS: repeats,
-          NUMOCCURRENCES: numOccurrences,
-          NEXTOCCURRENCEDATE: null
-        })
-      }, token);
-      
-      // 2. Delete all existing splits for this BDID
-      const existingSplits = getBudgetSplits(recordId);
-      const deleteOps = [];
-      for (const s of existingSplits) {
-        if (s.SPLITTRANSID != null && String(s.SPLITTRANSID).trim() !== "") {
-          deleteOps.push(api(base, `/api/collections/BUDGETSPLITTRANSACTIONS_V1/${encodeURIComponent(s.SPLITTRANSID)}`, { method: "DELETE" }, token));
-        }
-      }
-      
-      // 3. Create new splits (parallel with deletes)
-      const splitOps = [];
-      for (const split of splits) {
-        splitOps.push(api(base, "/api/collections/BUDGETSPLITTRANSACTIONS_V1", {
-          method: "POST",
-          body: JSON.stringify({ TRANSID: recordId, CATEGID: split.CATEGID, SPLITTRANSAMOUNT: split.SPLITTRANSAMOUNT, NOTES: split.NOTES })
-        }, token));
-      }
-      
-      await Promise.all(splitOps);
-      
-      setStatus(statusEl, `Schedule #${recordId} updated.`, "ok");
-    } else {
-      // Create new schedule with splits
-      
-      const bdid = newBusinessId();
-      
-      // Build main record creation
-      const mainBody = {
-        BDID: bdid,
-        TRANSCODE: transcode,
-        ACCOUNTID: Number(accountId),
-        TOACCOUNTID: isTransfer ? Number(toAccountId) : null,
-        PAYEEID: Number(payeeId),
-        CATEGID: categoryId ? Number(categoryId) : null,
-        TRANSAMOUNT: Number(amount),
-        TOTRANSAMOUNT: isTransfer ? Number(amountReceived) : null,
-        NOTES: notes,
-        STATUS: status || "Activated",
-        REPEATS: repeats,
-        NUMOCCURRENCES: numOccurrences,
-        TRANSDATE: date,
-        NEXTOCCURRENCEDATE: calculateNextOccurrence(date, repeats, numOccurrences) || date
-      };
-      
-      // 1. Create main record + all splits in parallel
-      const splitBodies = splits.map(split =>
-        api(base, "/api/collections/BUDGETSPLITTRANSACTIONS_V1", {
-          method: "POST",
-          body: JSON.stringify({ TRANSID: bdid, CATEGID: split.CATEGID, SPLITTRANSAMOUNT: split.SPLITTRANSAMOUNT, NOTES: split.NOTES })
-        }, token)
-      );
-      
-      await Promise.all([
-        api(base, "/api/collections/BILLSDEPOSITS_V1", { method: "POST", body: JSON.stringify(mainBody) }, token),
-        ...splitBodies
-      ]);
-      
-      setStatus(statusEl, `Schedule #${bdid} created.`, "ok");
-    }
-    
-    // Refresh workspace data
-    await reload();
-    
-    // Reset form
-    showNewForm();
-    
-  } catch (error) {
-    setStatus(statusEl, error.message, "error");
-  } finally {
-    submitBtn.disabled = false;
-  }
-}
+    submitBtn.disabled=true;
+    const { payload,splits }=schedulePayload();
 
-// Toggle schedule status (Off/Activated)
-async function toggleScheduleStatus(bdid) {
-  const statusEl = $("txActionStatus");
-  
-  try {
-    const base = state.base;
-    const token = state.token;
-    
-    const schedule = state.schedules?.find(s => Number(s.BDID) === Number(bdid));
-    if (!schedule) throw Error("Schedule not found");
-    
-    const newStatus = schedule.STATUS === "Off" ? "Activated" : "Off";
-    
-    await api(base, `/api/collections/BILLSDEPOSITS_V1/${bdid}`, {
-      method: "PATCH",
-      body: JSON.stringify({ STATUS: newStatus })
-    }, token);
-    
-    setStatus(statusEl, `Schedule #${bdid} ${newStatus.toLowerCase()}.`, "ok");
-    
-    // Refresh workspace data
-    await reload();
-    
-  } catch (error) {
-    setStatus(statusEl, error.message, "error");
-  }
-}
-
-// Delete a schedule
-async function deleteSchedule(bdid) {
-  const statusEl = $("txActionStatus");
-  
-  if (!confirm(`Are you sure you want to delete schedule #${bdid}? This cannot be undone.`)) {
-    return;
-  }
-  
-  try {
-    const base = state.base;
-    const token = state.token;
-    
-    await api(base, `/api/collections/BILLSDEPOSITS_V1/${bdid}`, {
-      method: "DELETE"
-    }, token);
-    
-    setStatus(statusEl, `Schedule #${bdid} deleted.`, "ok");
-    
-    // Refresh workspace data
-    await reload();
-    
-  } catch (error) {
-    setStatus(statusEl, error.message, "error");
-  }
-}
-
-// Execute a schedule (creates a transaction)
-async function executeSchedule(bdid) {
-  const statusEl = $("txActionStatus");
-  
-  try {
-    const schedule = state.schedules?.find(s => Number(s.BDID) === Number(bdid));
-    if (!schedule) throw Error("Schedule not found");
-    
-    const base = state.base;
-    const token = state.token;
-    
-    // Determine the execution date (use next occurrence or today)
-    const execDate = schedule.NEXTOCCURRENCEDATE || schedule.TRANSDATE || new Date().toISOString().slice(0, 10);
-    
-    // Calculate next occurrence for the schedule update
-    const newNextDate = calculateNextOccurrence(execDate, schedule.REPEATS, schedule.NUMOCCURRENCES);
-    
-    // Build transaction data from schedule
-    const transData = {
-      TRANSCODE: schedule.TRANSCODE,
-      ACCOUNTID: schedule.ACCOUNTID,
-      TOACCOUNTID: schedule.TOACCOUNTID || null,
-      PAYEEID: schedule.PAYEEID,
-      CATEGID: schedule.CATEGID || null,
-      TRANSAMOUNT: schedule.TRANSAMOUNT,
-      TOTRANSAMOUNT: schedule.TOTRANSAMOUNT || null,
-      NOTES: `Auto-generated from schedule #${bdid}${schedule.NOTES ? ': ' + schedule.NOTES : ''}`,
-      STATUS: "",
-      TRANSACTIONNUMBER: "",
-      TRANSDATE: execDate,
-      FOLLOWUPID: schedule.FOLLOWUPID || null,
-      COLOR: schedule.COLOR || null
-    };
-    
-    // Create the transaction
-    const transId = newBusinessId();
-    transData.TRANSID = transId;
-    
-    // Handle splits: if this is a split schedule, create split transactions too
-    const budgetSplits = getBudgetSplits(bdid);
-    
-    if (budgetSplits && budgetSplits.length > 0) {
-      // Batch create transaction + all splits atomically
-      const splitOps = budgetSplits.map(split =>
-        api(base, "/api/collections/SPLITTRANSACTIONS_V1", {
-          method: "POST",
-          body: JSON.stringify({
-            TRANSID: transId,
-            CATEGID: split.CATEGID,
-            SPLITTRANSAMOUNT: split.SPLITTRANSAMOUNT,
-            NOTES: split.NOTES
-          })
-        }, token)
-      );
-      
-      await Promise.all([
-        api(base, "/api/collections/CHECKINGACCOUNT_V1", {
-          method: "POST",
-          body: JSON.stringify(transData)
-        }, token),
-        ...splitOps
-      ]);
-    } else {
-      await api(base, "/api/collections/CHECKINGACCOUNT_V1", {
-        method: "POST",
-        body: JSON.stringify(transData)
-      }, token);
-    }
-    
-    // Update the schedule: advance next occurrence and decrement numOccurrences
-    const updateData = {
-      NEXTOCCURRENCEDATE: newNextDate,
-      NUMOCCURRENCES: schedule.NUMOCCURRENCES !== null && schedule.NUMOCCURRENCES !== undefined
-        ? Math.max(0, schedule.NUMOCCURRENCES - 1)
-        : null
-    };
-    
-    await api(base, `/api/collections/BILLSDEPOSITS_V1/${bdid}`, {
-      method: "PATCH",
-      body: JSON.stringify(updateData)
-    }, token);
-    
-    setStatus(statusEl, `Schedule #${bdid} executed. Transaction #${transId} created.${budgetSplits?.length > 0 ? ` (${budgetSplits.length} splits)` : ''}`, "ok");
-    
-    // Refresh workspace data
-    await reload();
-    
-  } catch (error) {
-    setStatus(statusEl, error.message, "error");
-  }
-}
-
-// Load schedules from PocketBase
-async function loadSchedules() {
-  try {
-    const schedules = await fetchRecords("BILLSDEPOSITS_V1", "NEXTOCCURRENCEDATE");
-    state.schedules = schedules;
-    
-    // Populate account filter
-    populateScheduleFilters();
-    
-    // Update mini overview
-    const total = schedules.length;
-    const active = schedules.filter(s => s.STATUS !== "Off").length;
-    const overdue = schedules.filter(s => {
-      if (s.STATUS === "Off") return false;
-      if (!s.NEXTOCCURRENCEDATE) return false;
-      return s.NEXTOCCURRENCEDATE < new Date().toISOString().slice(0, 10);
-    }).length;
-    
-    renderMiniOverview("schedulesMiniOverview", [
-      { label: "Total Schedules", value: total },
-      { label: "Active", value: active },
-      { label: "Overdue", value: overdue }
-    ]);
-    
-    renderSchedules(schedules);
-  } catch (error) {
-    setStatus("schedulesStatus", `Failed to load schedules: ${error.message}`, "error");
-  }
-}
-
-// Mini overview renderer (shared utility)
-function renderMiniOverview(id, items, note = "") {
-  const target = document.getElementById(id);
-  if (!target) return;
-  target.innerHTML = items.map(item =>
-    `<div class="mini-stat"><span class="mini-label">${esc(item.label)}</span><strong>${esc(item.value)}</strong></div>`
-  ).join("") + (note ? `<span class="mini-note">${esc(note)}</span>` : "");
-}
-
-// Populate the schedule account filter dropdown
-function populateScheduleFilters() {
-  const filterSelect = $("scheduleAccountFilter");
-  if (!filterSelect) return;
-  
-  const currentValue = filterSelect.value;
-  filterSelect.innerHTML = '<option value="">All accounts</option>' +
-    (state.accounts || []).sort((a, b) => (a.ACCOUNTNAME || "").localeCompare(b.ACCOUNTNAME || ""))
-      .map(acc => `<option value="${acc.ACCOUNTID}" ${String(acc.ACCOUNTID) === String(currentValue) ? "selected" : ""}>${esc(acc.ACCOUNTNAME)}</option>`)
-      .join("");
-}
-
-// Initialize schedules module
-export function initSchedules(reload) {
-  const form = $("scheduleForm");
-  if (form) {
-    form.addEventListener("submit", handleScheduleSubmit);
-  }
-  
-  // Auto-populate dropdowns when form panel opens in "new" mode
-  const formPanel = $("scheduleFormPanel");
-  if (formPanel) {
-    formPanel.addEventListener("toggle", () => {
-      if (formPanel.open && !$("scheduleRecordId").value) {
-        showNewForm();
-      }
-    });
-  }
-  
-  // Cancel edit button
-  const cancelBtn = $("cancelScheduleEdit");
-  if (cancelBtn) {
-    cancelBtn.addEventListener("click", () => showNewForm());
-  }
-  
-  // Transfer field toggle on transcode change
-  const transcodeSelect = $("scheduleTranscode");
-  if (transcodeSelect) {
-    transcodeSelect.addEventListener("change", () => {
-      updateTransferFields();
-    });
-  }
-  
-  // Add split row button
-  const addSplitBtn = $("addSplitRowBtn");
-  if (addSplitBtn) {
-    addSplitBtn.addEventListener("click", () => addSplitRow());
-  }
-  
-  // Remove split row delegation
-  const splitContainer = $("splitRowsContainer");
-  if (splitContainer) {
-    splitContainer.addEventListener("click", (event) => {
-      const btn = event.target.closest(".remove-split-row");
-      if (btn) removeSplitRow(btn);
-    });
-    
-    // Auto-calculate total on amount input
-    splitContainer.addEventListener("input", (event) => {
-      if (event.target.classList.contains("split-amount")) {
-        updateSplitTotal();
-      }
-    });
-  }
-  
-  // Event delegation for schedule actions
-  const tableWrap = $("schedulesBody");
-  if (tableWrap) {
-    tableWrap.addEventListener("click", async (event) => {
-      const button = event.target.closest("[data-schedule-action], .show-schedule-splits");
-      if (!button) return;
-      
-      // Handle split toggle buttons
-      if (button.classList.contains("show-schedule-splits")) {
-        toggleScheduleRow(button.dataset.bdid);
-        renderSchedules(state.schedules || []);
+    if(editingSchedule) {
+      const selected=editingSchedule;
+      checkScheduleEditable(selected);
+      const changes=changedScheduleFields(payload,selected);
+      const requests=[];
+      if(Object.keys(changes).length)
+        requests.push({ method:"PATCH",url:recordPath(SCHEDULE_COLLECTION,selected.id),body:changes });
+      requests.push(...splitRequests(getBudgetSplits(selected.BDID),splits,selected.BDID));
+      if(!requests.length) {
+        setStatus(statusId,"No changes to save.","ok");
         return;
       }
-      
-      const action = button.dataset.scheduleAction;
-      const bdid = button.dataset.bdid;
-      
-      switch (action) {
-        case "execute":
-          await executeSchedule(bdid);
-          break;
-        case "edit":
-          const schedule = state.schedules?.find(s => String(s.BDID) === String(bdid));
-          if (schedule) showEditForm(schedule);
-          break;
-        case "toggle":
-          await toggleScheduleStatus(bdid);
-          break;
-        case "delete":
-          await deleteSchedule(bdid);
-          break;
+      try {
+        await runBatch(requests);
       }
-    });
+      catch(error) {
+        await refreshAfterFailure();
+        throw Error(error.uncertain
+          ? `The save result is unknown. Refresh and check schedule ${selected.BDID} before retrying. ${error.message}`
+          :`The schedule was not saved: ${error.message}`);
+      }
+      resetScheduleForm();
+      await reloadAfterMutation(`Schedule #${selected.BDID} saved.`);
+      return;
+    }
+
+    const fingerprint=JSON.stringify({ payload,splits:splits.map(split => ({ CATEGID:split.CATEGID,SPLITTRANSAMOUNT:split.SPLITTRANSAMOUNT,NOTES:split.NOTES })) });
+    const retrying=Boolean(pendingCreate);
+    if(pendingCreate&&pendingCreate.fingerprint!==fingerprint)
+      throw Error("The earlier creation is unconfirmed. Restore the original form or cancel it after checking the schedule list.");
+    const bdid=pendingCreate?.bdid??newBusinessId();
+    pendingCreate={ bdid,fingerprint };
+
+    const requests=[{ method:"POST",url:recordPath(SCHEDULE_COLLECTION),body:{ BDID:bdid,...payload } }];
+    for(const split of splits)
+      requests.push({
+        method:"POST",
+        url:recordPath(BUDGET_SPLIT_COLLECTION),
+        body: { SPLITTRANSID:newBusinessId(),TRANSID:bdid,CATEGID:split.CATEGID,SPLITTRANSAMOUNT:split.SPLITTRANSAMOUNT,NOTES:split.NOTES }
+      });
+
+    try {
+      await runBatch(requests);
+    }
+    catch(error) {
+      // A retry after an unknown outcome may hit the already-created BDID.
+      let existing=null;
+      try {
+        existing=await findScheduleByBdid(bdid);
+      }
+      catch {
+        existing=null;
+      }
+      if(existing) {
+        resetScheduleForm();
+        await reloadAfterMutation(`Schedule #${bdid} created.`);
+        return;
+      }
+      if(error.uncertain||retrying) {
+        $("cancelScheduleEdit").classList.remove("hidden");
+        await refreshAfterFailure();
+        throw Error(`The creation result is unknown for schedule ${bdid}. Refresh and check before retrying; the same ID will be reused. ${error.message}`);
+      }
+      pendingCreate=null;
+      throw error;
+    }
+    resetScheduleForm();
+    await reloadAfterMutation(`Schedule #${bdid} created.`);
   }
-  
-  // Filter handlers
-  const searchInput = $("scheduleSearch");
-  if (searchInput) {
-    searchInput.addEventListener("input", () => renderSchedules(state.schedules || []));
+  catch(error) {
+    setStatus(statusId,error.message,"error");
   }
-  
-  const accountFilter = $("scheduleAccountFilter");
-  if (accountFilter) {
-    accountFilter.addEventListener("change", () => renderSchedules(state.schedules || []));
+  finally {
+    submitBtn.disabled=false;
   }
 }
 
-export { loadSchedules, renderSchedules, showNewForm, showEditForm };
+// ── List actions ────────────────────────────────────────────────────────────
+
+function findSchedule(bdid) {
+  return state.schedules?.find(schedule => String(schedule.BDID)===String(bdid));
+}
+
+async function toggleScheduleStatus(bdid) {
+  const statusId="scheduleActionStatus";
+  try {
+    const schedule=findSchedule(bdid);
+    checkScheduleEditable(schedule);
+    const newStatus=isScheduleDisabled(schedule.STATUS)? "":"V";
+    await api(state.base,recordPath(SCHEDULE_COLLECTION,schedule.id),{ method:"PATCH",body:JSON.stringify({ STATUS:newStatus }) },state.token);
+    await reportAfterAction(statusId,`Schedule #${bdid} ${newStatus? "disabled":"activated"}.`);
+  }
+  catch(error) {
+    await refreshAfterFailure();
+    setStatus(statusId,error.message,"error");
+  }
+}
+
+async function deleteSchedule(bdid) {
+  const statusId="scheduleActionStatus";
+  const schedule=findSchedule(bdid);
+  if(!schedule||!confirm(`Delete schedule #${bdid}? This removes its split categories; generated transactions are kept.`))
+    return;
+  try {
+    checkScheduleEditable(schedule);
+    const requests=getBudgetSplits(schedule.BDID).filter(split => split.id)
+      .map(split => ({ method:"DELETE",url:recordPath(BUDGET_SPLIT_COLLECTION,split.id) }));
+    requests.push({ method:"DELETE",url:recordPath(SCHEDULE_COLLECTION,schedule.id) });
+    try {
+      await runBatch(requests);
+    }
+    catch(error) {
+      await refreshAfterFailure();
+      throw Error(error.uncertain
+        ? `The result is unknown. Refresh and check schedule ${bdid} before retrying. ${error.message}`
+        :`The schedule was not deleted: ${error.message}`);
+    }
+    await reportAfterAction(statusId,`Schedule #${bdid} deleted.`);
+  }
+  catch(error) {
+    setStatus(statusId,error.message,"error");
+  }
+}
+
+async function executeSchedule(bdid) {
+  const statusId="scheduleActionStatus";
+  try {
+    const result=await executeScheduleApi(bdid);
+    const message=result.uncertain? `${result.message} Refresh and check the schedule before retrying.`:result.message;
+    await reportAfterAction(statusId,message,result.success);
+  }
+  catch(error) {
+    await refreshAfterFailure();
+    setStatus(statusId,error.message,"error");
+  }
+}
+
+// ── Rendering ───────────────────────────────────────────────────────────────
+
+function toggleScheduleRow(bdid) {
+  const key=String(bdid);
+  if(expandedSchedules.has(key))
+    expandedSchedules.delete(key);
+  else
+    expandedSchedules.add(key);
+}
+
+function filterSchedules(schedules,{ query="",account="",from="",through="" }) {
+  const accountById=indexBy(state.accounts??[],"ACCOUNTID"),payeeById=indexBy(state.payees??[],"PAYEEID"),search=query.trim().toLowerCase();
+  return schedules.filter(schedule => {
+    if(account&&String(schedule.ACCOUNTID)!==account)
+      return false;
+    const date=fmtDate(schedule.NEXTOCCURRENCEDATE||schedule.TRANSDATE)||"";
+    if((from&&date<from)||(through&&date>through))
+      return false;
+    return !search||[String(schedule.BDID),schedule.TRANSCODE,schedule.NOTES,accountById.get(String(schedule.ACCOUNTID))?.ACCOUNTNAME,payeeById.get(String(schedule.PAYEEID))?.PAYEENAME].some(value => String(value??"").toLowerCase().includes(search));
+  });
+}
+
+function renderSchedules(schedules) {
+  const tbody=$("schedulesBody");
+  if(!tbody)
+    return;
+  const filters={ query:$("scheduleSearch")?.value??"",account:$("scheduleAccountFilter")?.value??"",from:$("scheduleFrom")?.value??"",through:$("scheduleThrough")?.value??"" };
+  const rows=filterSchedules(schedules,filters);
+  const currencies=indexBy(state.currencies??[],"CURRENCYID");
+  const today=localToday();
+
+  rows.sort((left,right) => String(left.NEXTOCCURRENCEDATE||left.TRANSDATE||"").localeCompare(String(right.NEXTOCCURRENCEDATE||right.TRANSDATE||"")));
+
+  if(rows.length===0) {
+    tbody.innerHTML='<tr><td colspan="10" class="muted">No schedules match the current filters.</td></tr>';
+    $("schedulesStatus").textContent=filters.from&&filters.through&&filters.from>filters.through? "The start date must not be after the end date.":`${rows.length} shown / ${schedules.length} loaded`;
+    return;
+  }
+  $("schedulesStatus").textContent=`${rows.length} shown / ${schedules.length} loaded`;
+
+  tbody.innerHTML=rows.map(schedule => {
+    const account=state.accounts?.find(item => String(item.ACCOUNTID)===String(schedule.ACCOUNTID));
+    const destination=state.accounts?.find(item => String(item.ACCOUNTID)===String(schedule.TOACCOUNTID));
+    const payee=state.payees?.find(item => String(item.PAYEEID)===String(schedule.PAYEEID));
+    const currency=account? currencies.get(String(account.CURRENCYID)):null;
+    const symbol=currency? `${currency.CURRENCY_SYMBOL||currency.CURRENCYNAME} `:"";
+    const splits=getBudgetSplits(schedule.BDID);
+    const expanded=expandedSchedules.has(String(schedule.BDID));
+    const isTransfer=schedule.TRANSCODE===TRANSCODE_TRANSFER;
+    const nextDate=schedule.NEXTOCCURRENCEDATE||schedule.TRANSDATE||"—";
+    const disabled=isScheduleDisabled(schedule.STATUS);
+    const isOverdue=Boolean(schedule.NEXTOCCURRENCEDATE)&&fmtDate(schedule.NEXTOCCURRENCEDATE)<today&&!disabled;
+    const executable=Boolean(schedule.NEXTOCCURRENCEDATE)&&repeatOption(schedule.REPEATS)&&!disabled;
+    const executeTitle=executable? "Execute this scheduled transaction":disabled? "Activate this schedule before executing":!schedule.NEXTOCCURRENCEDATE? "No next occurrence date":"Unsupported recurrence type";
+    const toggleBtn=disabled? `<button type="button" class="toggleScheduleStatus" data-bdid="${esc(schedule.BDID)}" title="Enable this schedule">Activate</button>`:`<button type="button" class="toggleScheduleStatus" data-bdid="${esc(schedule.BDID)}" title="Stop this schedule from being executed">Disable</button>`;
+    const splitsBtn=splits.length? `<button type="button" class="showScheduleSplits" data-bdid="${esc(schedule.BDID)}" aria-expanded="${expanded}">${expanded? "Hide splits":`Show splits (${splits.length})`}</button>`:"";
+    const actions=`<button type="button" class="editSchedule" data-bdid="${esc(schedule.BDID)}" title="Edit this schedule">Edit</button> ${toggleBtn} <button type="button" class="executeSchedule" data-bdid="${esc(schedule.BDID)}"${executable? "":" disabled"} title="${esc(executeTitle)}">Execute</button> <button type="button" class="deleteSchedule" data-bdid="${esc(schedule.BDID)}" title="Delete this schedule">Delete</button>${splitsBtn}`;
+    const amount=Number(schedule.TRANSAMOUNT??0);
+    const mainRow=`<tr><td>${esc(schedule.BDID)}</td><td>${getTypeBadge(schedule.TRANSCODE)}${isTransfer? ` <span class="muted">${esc(destination?.ACCOUNTNAME??"?")}</span>`:""}</td><td>${esc(fmtDate(schedule.TRANSDATE))}</td><td>${esc(account?.ACCOUNTNAME??schedule.ACCOUNTID)}</td><td>${esc(payee?.PAYEENAME??(Number(schedule.PAYEEID)<=0? "":schedule.PAYEEID))}</td><td class="num amount-cell"><span class="money-${amount>=0? "in":"out"}">${symbol}${esc(Math.abs(amount).toLocaleString(undefined,{ minimumFractionDigits:2,maximumFractionDigits:2 }))}</span></td><td>${esc(getRepeatText(schedule.REPEATS,schedule.NUMOCCURRENCES))}</td><td${isOverdue? ' style="color:#b42318;font-weight:600"':''}>${esc(fmtDate(nextDate))}</td><td>${getStatusBadge(schedule.STATUS)}</td><td><div class="row">${actions}</div></td></tr>`;
+    const detailRow=splits.length&&expanded? `<tr class="split-detail-row"><td colspan="10">${splitDetailHtml(schedule,splits,{ categoryById:indexBy(state.categories??[],"CATEGID"),symbol })}</td></tr>`:"";
+    return mainRow+detailRow;
+  }).join("");
+}
+
+async function loadSchedules() {
+  const schedules=state.schedules??[];
+  setOptions("scheduleAccountFilter",state.accounts??[],"ACCOUNTID","ACCOUNTNAME","","All accounts","No accounts available");
+  const total=schedules.length;
+  const active=schedules.filter(schedule => !isScheduleDisabled(schedule.STATUS)).length;
+  const today=localToday();
+  const overdue=schedules.filter(schedule => !isScheduleDisabled(schedule.STATUS)&&schedule.NEXTOCCURRENCEDATE&&fmtDate(schedule.NEXTOCCURRENCEDATE)<today).length;
+  renderMiniOverview("schedulesMiniOverview",[
+    { label:"Total Schedules",value:total },
+    { label:"Active",value:active },
+    { label:"Overdue",value:overdue }
+  ]);
+  renderSchedules(schedules);
+}
+
+// ── Initialisation ──────────────────────────────────────────────────────────
+
+export function initSchedules(reload) {
+  reloadWorkspace=reload;
+  const repeatSelect=$("scheduleRepeat");
+  if(repeatSelect) {
+    repeatSelect.innerHTML=REPEAT_OPTIONS.map(option => `<option value="${option.value}">${esc(option.label.replace("%s","N"))}</option>`).join("");
+    repeatSelect.value=String(REPEAT_FREQ.MONTHLY);
+    repeatSelect.addEventListener("change",() => updateNumOccurrencesField(true));
+  }
+
+  const form=$("scheduleForm");
+  if(form)
+    form.addEventListener("submit",handleScheduleSubmit);
+
+  const cancelBtn=$("cancelScheduleEdit");
+  if(cancelBtn)
+    cancelBtn.addEventListener("click",() => {
+      if(pendingCreate&&!confirm("The previous creation may have succeeded. Check the schedule list before creating another. Cancel this pending form?"))
+        return;
+      resetScheduleForm();
+    });
+
+  const formPanel=$("scheduleFormPanel");
+  if(formPanel)
+    formPanel.addEventListener("toggle",() => {
+      if(formPanel.open&&!$("scheduleRecordId").value)
+        showNewForm();
+    });
+
+  $("scheduleTranscode")?.addEventListener("change",updateTransferFields);
+  $("scheduleToAccount")?.addEventListener("change",() => {
+    $("scheduleAmountReceived").value="";
+  });
+  $("schedulePayee")?.addEventListener("change",() => {
+    const category=defaultCategoryForPayee($("schedulePayee").value,state.payees??[],state.categories??[]);
+    if(category)
+      $("scheduleCategory").value=category;
+  });
+
+  $("addSplitRowBtn")?.addEventListener("click",() => addSplitRow());
+
+  const splitContainer=$("splitRowsContainer");
+  if(splitContainer) {
+    splitContainer.addEventListener("click",event => {
+      const button=event.target.closest(".remove-split-row");
+      if(button)
+        removeSplitRow(button);
+    });
+    splitContainer.addEventListener("input",event => {
+      if(event.target.classList.contains("split-amount"))
+        updateSplitTotal();
+    });
+  }
+
+  const schedulesBody=$("schedulesBody");
+  if(schedulesBody) {
+    schedulesBody.addEventListener("click",async event => {
+      const button=event.target.closest(".editSchedule,.toggleScheduleStatus,.executeSchedule,.deleteSchedule,.showScheduleSplits");
+      if(!button)
+        return;
+      const bdid=button.dataset.bdid;
+      if(button.classList.contains("showScheduleSplits")) {
+        toggleScheduleRow(bdid);
+        renderSchedules(state.schedules??[]);
+        return;
+      }
+      if(button.classList.contains("editSchedule")) {
+        const schedule=findSchedule(bdid);
+        if(schedule)
+          showEditForm(schedule);
+        return;
+      }
+      if(button.classList.contains("executeSchedule"))
+        await executeSchedule(bdid);
+      else if(button.classList.contains("toggleScheduleStatus"))
+        await toggleScheduleStatus(bdid);
+      else
+        await deleteSchedule(bdid);
+    });
+  }
+
+  $("scheduleSearch")?.addEventListener("input",() => renderSchedules(state.schedules??[]));
+  $("scheduleAccountFilter")?.addEventListener("change",() => renderSchedules(state.schedules??[]));
+  $("scheduleFrom")?.addEventListener("change",() => renderSchedules(state.schedules??[]));
+  $("scheduleThrough")?.addEventListener("change",() => renderSchedules(state.schedules??[]));
+  $("clearScheduleFilters")?.addEventListener("click",() => {
+    $("scheduleSearch").value="";
+    $("scheduleAccountFilter").value="";
+    $("scheduleFrom").value="";
+    $("scheduleThrough").value="";
+    renderSchedules(state.schedules??[]);
+    $("scheduleSearch").focus();
+  });
+}
+
+export { loadSchedules,renderSchedules,filterSchedules,showNewForm,showEditForm,resetScheduleForm,splitRequests };

@@ -1,6 +1,6 @@
 import { state, $, esc, setStatus, newBusinessId } from "./core.mjs";
-import { api, fetchRecords } from "./api.mjs?v=20261202-split-display";
-import { renderMiniOverview } from "./summary.mjs?v=20261202-split-display";
+import { api, fetchRecords } from "./api.mjs?v=20261205-schedules";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-schedules";
 
 let reloadWorkspace;
 

@@ -25,10 +25,13 @@ Related repository: `database` (checkout as `../database`) — canonical MMEX v2
 - Assets are matched to their asset-type account by name (`ASSETNAME` = `ACCOUNTNAME`, case-insensitive); account currency is used; `ASSETS_V1.CURRENCYID` is ignored. Orphans are labeled and excluded from the base total.
 - Base currency comes from `INFOTABLE_V1` (`INFONAME = "BASECURRENCYID"`). Changing it requires MMEX desktop (it also resets conversion rates and deletes currency history).
 - Client-side guarded deletes and reference checks are not atomic — server unique indexes enforce collisions. Do not claim cross-device synchronization compatibility; the SUID contract is undefined.
-- Cache busting: bump the `?v=` query strings in the HTML and module imports when updating modules.
+- Schedule create/edit/delete/execute each write one `/api/batch` request (schedule + split rows + transaction), so PocketBase commits or rolls them back together. Occurrence idempotency relies on a deterministic transaction record id (`schedule-execution.mjs`), not a client-side query.
+- Schedule recurrence follows the MMEX encoding: `REPEATS = mode * 100 + frequency`, `NUMOCCURRENCES = -1` for unlimited, and the "in/every N days|months" frequencies (11–14) store their interval in `NUMOCCURRENCES`. Do not invent new frequency numbers.
+- Schedules are disabled with the MMEX `Void` status (`STATUS = "V"`), never with a made-up status; the legacy PocketMMEX value `"Off"` is still read as disabled.
+- Cache busting: bump the `?v=` query strings in the HTML and module imports when updating modules; keep one version string across modules so ES module instances are not duplicated.
 
 ## Commands
-- Frontend tests: `node --test tests/mmex/frontend.test.js` (repo root)
+- Frontend tests: `node --test tests/mmex/frontend.test.js tests/mmex/schedule-*.test.js` (repo root)
 - Schema drift check: `sh scripts/sync-pocketbase-schema.sh --check`
 - Database repo tests (from database root): `node --test tests/pocketbase-schema.test.js` (needs Node.js and the SQLite CLI)
 

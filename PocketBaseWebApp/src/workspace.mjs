@@ -1,14 +1,14 @@
 import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261202-budget-splits";
-import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261202-schedules";
-import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261202-schedules";
-import { initPayees,renderReferenceData } from "./payees.mjs?v=20261202-schedules";
-import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261202-schedules";
-import { accountBalance,formatDecimal,transactionAmountParts } from "./balances.mjs?v=20261202-schedules";
-import { initInvestments,renderInvestments,loadStockHistory } from "./investments.mjs?v=20261202-schedules";
-import { renderAssets,initAssets } from "./assets.mjs?v=20261202-schedules";
-import { baseCurrencyId } from "./currencies.mjs?v=20261202-schedules";
-import { initSchedules,loadSchedules } from "./schedules.mjs?v=20261202-schedules";
+import { fetchRecords } from "./api.mjs?v=20261205-schedules";
+import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261205-schedules";
+import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261205-schedules";
+import { initPayees,renderReferenceData } from "./payees.mjs?v=20261205-schedules";
+import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261205-schedules";
+import { accountBalance,formatDecimal,transactionAmountParts } from "./balances.mjs?v=20261205-schedules";
+import { initInvestments,renderInvestments,loadStockHistory } from "./investments.mjs?v=20261205-schedules";
+import { renderAssets,initAssets } from "./assets.mjs?v=20261205-schedules";
+import { baseCurrencyId } from "./currencies.mjs?v=20261205-schedules";
+import { initSchedules,loadSchedules } from "./schedules.mjs?v=20261205-schedules";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
@@ -120,6 +120,7 @@ async function loadWorkspace() {
     return `<tr><td>${esc(fmtDate(t.TRANSDATE))}</td><td>${esc(payee)}</td><td>${esc(cidx.get(String(t.CATEGID))?.CATEGNAME??(Number(t.CATEGID)<=0? "":t.CATEGID))}</td><td>${account}</td><td><span class="type-badge ${typeClass}">${esc(t.TRANSCODE)}</span></td><td class="num amount-cell">${amounts}</td></tr>`;
   }).join(""): `<tr><td colspan="6"><div class="empty-state muted">No transactions yet. Add a withdrawal, deposit or transfer from Transactions.</div></td></tr>`;
   $("recentStatus").textContent=`Latest ${recent.length} of ${active.length} active transactions`;
+  await loadSchedules();
 }
 export function initWorkspace() {
   initAccounts(loadWorkspace);

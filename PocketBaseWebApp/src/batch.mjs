@@ -1,4 +1,13 @@
-import { api } from "./api.mjs?v=20261202-split-display";
+import { state } from "./core.mjs";
+import { api } from "./api.mjs?v=20261205-schedules";
+
+// PocketBase runs every batch request in one database transaction: a failing
+// request rolls back the whole batch. Callers rely on that for atomic writes.
+export async function runBatch(requests) {
+  if(!Array.isArray(requests)||requests.length===0)
+    return [];
+  return api(state.base,"/api/batch",{ method:"POST",body:JSON.stringify({ requests }) },state.token);
+}
 
 export async function ensureBatchEnabled(base,token) {
   const settings=await api(base,"/api/settings",{},token);
