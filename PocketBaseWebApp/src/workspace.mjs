@@ -1,14 +1,14 @@
 import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261205-nav";
-import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261205-nav";
-import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261205-nav";
-import { initPayees,renderReferenceData } from "./payees.mjs?v=20261205-nav";
-import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261205-nav";
-import { accountBalance,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261205-nav";
-import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261205-nav";
-import { renderAssets,initAssets } from "./assets.mjs?v=20261205-nav";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-nav";
-import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261205-nav";
+import { fetchRecords } from "./api.mjs?v=20261205-netbase";
+import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261205-netbase";
+import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261205-netbase";
+import { initPayees,renderReferenceData } from "./payees.mjs?v=20261205-netbase";
+import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261205-netbase";
+import { accountBalance,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261205-netbase";
+import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261205-netbase";
+import { renderAssets,initAssets } from "./assets.mjs?v=20261205-netbase";
+import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
+import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261205-netbase";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)

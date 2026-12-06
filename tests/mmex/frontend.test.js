@@ -1088,3 +1088,95 @@ test("split expansion resets when the workspace is cleared or the instance chang
     else globalThis.document = previousDocument;
   }
 });
+
+test("transactions net excludes void, deleted and future-dated rows", async t => {
+  const { state } = await import(modulePath("core"));
+  const { filteredNetBase } = await import(modulePath("transactions"));
+  const previous = state.baseCurrencyInfo;
+  state.baseCurrencyInfo = [{ INFONAME: "BASECURRENCYID", INFOVALUE: 10 }];
+  try {
+    const accounts = [
+      { ACCOUNTID: 1, CURRENCYID: 10 },
+      { ACCOUNTID: 2, CURRENCYID: 20 }
+    ];
+    const currencies = [
+      { CURRENCYID: 10, CURRENCYNAME: "USD", BASECONVRATE: 1 },
+      { CURRENCYID: 20, CURRENCYNAME: "EUR", BASECONVRATE: 2 }
+    ];
+    const transactions = [
+      { TRANSID: 1, TRANSCODE: "Deposit", STATUS: "", ACCOUNTID: 1, TRANSAMOUNT: 100, TRANSDATE: "2025-01-10 09:00:00", DELETEDTIME: "" },
+      { TRANSID: 2, TRANSCODE: "Withdrawal", STATUS: "V", ACCOUNTID: 1, TRANSAMOUNT: 30, TRANSDATE: "2025-01-11", DELETEDTIME: "" },
+      { TRANSID: 3, TRANSCODE: "Deposit", STATUS: "", ACCOUNTID: 1, TRANSAMOUNT: 50, TRANSDATE: "2025-01-12", DELETEDTIME: "2025-01-13 08:00:00" },
+      { TRANSID: 4, TRANSCODE: "Deposit", STATUS: "", ACCOUNTID: 1, TRANSAMOUNT: 70, TRANSDATE: "2026-06-01", DELETEDTIME: "" },
+      { TRANSID: 5, TRANSCODE: "Transfer", STATUS: "", ACCOUNTID: 1, TOACCOUNTID: 2, TRANSAMOUNT: 10, TRANSDATE: "2025-01-14", DELETEDTIME: "" },
+      { TRANSID: 6, TRANSCODE: "Withdrawal", STATUS: "", ACCOUNTID: 2, TRANSAMOUNT: 20, TRANSDATE: "2025-01-15", DELETEDTIME: "" }
+    ];
+    // Void (2), deleted (3) and future-dated (4) rows are excluded; transfers net to zero;
+    // the EUR withdrawal converts at BASECONVRATE 2 (-20 / 2 = -10 base).
+    assert.equal(filteredNetBase(transactions, accounts, currencies, "2025-06-01"), 90);
+    assert.equal(filteredNetBase([transactions[3]], accounts, currencies, "2025-06-01"), 0);
+    // Rows whose account or currency is unknown cannot convert and stay excluded.
+    assert.equal(filteredNetBase([{ ...transactions[0], ACCOUNTID: 99 }], accounts, currencies, "2025-06-01"), 0);
+  } finally {
+    state.baseCurrencyInfo = previous;
+  }
+});
+
+test("transactions overview reports a net that matches balance semantics", async t => {
+  const { state } = await import(modulePath("core"));
+  const { renderTransactions } = await import(modulePath("transactions"));
+  const previous = {
+    accounts: state.accounts, transactions: state.transactions, categories: state.categories,
+    payees: state.payees, currencies: state.currencies, baseCurrencyInfo: state.baseCurrencyInfo,
+    protectedTransactions: state.protectedTransactions, splitTransactions: state.splitTransactions
+  };
+  const previousDocument = globalThis.document;
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      const el = {
+        value: "", checked: false, disabled: false, textContent: "", className: "",
+        options: [], _innerHTML: "",
+        addEventListener() {},
+        get innerHTML() { return this._innerHTML; },
+        set innerHTML(html) { this._innerHTML = html; }
+      };
+      elements.set(id, el);
+    }
+    return elements.get(id);
+  };
+  globalThis.document = { getElementById: element, querySelectorAll: () => [] };
+  try {
+    state.accounts = [{ ACCOUNTID: 1, ACCOUNTNAME: "Checking", ACCOUNTTYPE: "cash", CURRENCYID: 10 }];
+    state.currencies = [{ CURRENCYID: 10, CURRENCYNAME: "USD", CURRENCY_SYMBOL: "$" }];
+    state.categories = [];
+    state.payees = [];
+    state.baseCurrencyInfo = [{ INFONAME: "BASECURRENCYID", INFOVALUE: 10 }];
+    state.protectedTransactions = new Map();
+    state.splitTransactions = new Map();
+    state.transactions = [
+      { id: "rec-a", TRANSID: 200, TRANSDATE: "2000-01-15", TRANSCODE: "Deposit", STATUS: "", ACCOUNTID: 1, TOACCOUNTID: null, CATEGID: 0, PAYEEID: -1, NOTES: "", TRANSAMOUNT: 100, DELETEDTIME: "" },
+      { id: "rec-b", TRANSID: 201, TRANSDATE: "2000-01-16", TRANSCODE: "Withdrawal", STATUS: "V", ACCOUNTID: 1, TOACCOUNTID: null, CATEGID: 0, PAYEEID: -1, NOTES: "", TRANSAMOUNT: 30, DELETEDTIME: "" },
+      { id: "rec-c", TRANSID: 202, TRANSDATE: "2000-01-17", TRANSCODE: "Deposit", STATUS: "", ACCOUNTID: 1, TOACCOUNTID: null, CATEGID: 0, PAYEEID: -1, NOTES: "", TRANSAMOUNT: 50, DELETEDTIME: "2000-01-18 08:00:00" }
+    ];
+    element("txShowDeleted").checked = true;
+    renderTransactions();
+    const overview = element("transactionsMiniOverview").innerHTML;
+    assert.match(overview, /Net \(base\)/);
+    // Void and deleted rows must not move the net: 100 − 0 + 0 = $100.00, not $180.00 or $150.00.
+    assert.match(overview, /\$ 100\.00/);
+    assert.doesNotMatch(overview, /\$ 180\.00/);
+    assert.match(overview, /excludes void, deleted and future-dated/);
+  } finally {
+    state.accounts = previous.accounts;
+    state.transactions = previous.transactions;
+    state.categories = previous.categories;
+    state.payees = previous.payees;
+    state.currencies = previous.currencies;
+    state.baseCurrencyInfo = previous.baseCurrencyInfo;
+    state.protectedTransactions = previous.protectedTransactions;
+    state.splitTransactions = previous.splitTransactions;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});

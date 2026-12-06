@@ -1,13 +1,13 @@
 import { state,$,INSTANCE_KEY,showScreen,setView,setStatus,clearWorkspace } from "./core.mjs";
-import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261205-nav";
-import { api,normalizeUrl } from "./api.mjs?v=20261205-nav";
-import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261205-nav";
-import { requireCompatibleSchema } from "./schema.mjs?v=20261205-nav";
-import { resetCurrencyForm } from "./currencies.mjs?v=20261205-nav";
-import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261205-nav";
-import { resetScheduleForm } from "./schedules.mjs?v=20261205-nav";
-import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261205-nav";
-import "./setup.mjs?v=20261205-nav";
+import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261205-netbase";
+import { api,normalizeUrl } from "./api.mjs?v=20261205-netbase";
+import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261205-netbase";
+import { requireCompatibleSchema } from "./schema.mjs?v=20261205-netbase";
+import { resetCurrencyForm } from "./currencies.mjs?v=20261205-netbase";
+import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261205-netbase";
+import { resetScheduleForm } from "./schedules.mjs?v=20261205-netbase";
+import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261205-netbase";
+import "./setup.mjs?v=20261205-netbase";
 initWorkspace();
 const HEALTH_TIMEOUT = 5000;
 async function chooseInstance(value) {

@@ -1,11 +1,11 @@
 import { state,$,setStatus,esc,newBusinessId,fmtDate,indexBy } from "./core.mjs";
-import { api } from "./api.mjs?v=20261205-nav";
-import { runBatch } from "./batch.mjs?v=20261205-nav";
-import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-nav";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-nav";
-import { splitDetailHtml } from "./transactions.mjs?v=20261205-nav";
-import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261205-nav";
-import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261205-nav";
+import { api } from "./api.mjs?v=20261205-netbase";
+import { runBatch } from "./batch.mjs?v=20261205-netbase";
+import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-netbase";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
+import { splitDetailHtml } from "./transactions.mjs?v=20261205-netbase";
+import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261205-netbase";
+import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261205-netbase";
 
 const TRANSCODE_DEPOSIT="Deposit";
 const TRANSCODE_WITHDRAWAL="Withdrawal";

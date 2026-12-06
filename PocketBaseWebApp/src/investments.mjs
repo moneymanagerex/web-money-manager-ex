@@ -1,8 +1,8 @@
 import { state,$,esc,indexBy,fmtDate,setStatus } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261205-nav";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-nav";
-import { localToday } from "./balances.mjs?v=20261205-nav";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-nav";
+import { fetchRecords } from "./api.mjs?v=20261205-netbase";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
+import { localToday } from "./balances.mjs?v=20261205-netbase";
+import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
 
 let historyRequest=null;
 async function loadStockHistory(force=false) {

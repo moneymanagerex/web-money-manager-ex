@@ -1,8 +1,8 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261205-nav";
-import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-nav";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-nav";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-nav";
+import { api,fetchRecords } from "./api.mjs?v=20261205-netbase";
+import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-netbase";
+import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
+import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
@@ -15,6 +15,24 @@ function toBase(value,currency) {
 }
 
 let reloadWorkspace,pendingCreate=null,receivedManually=false,priorSameCurrency=false;
+function filteredNetBase(transactions,accounts,currencies,today=localToday()) {
+  const aidx=indexBy(accounts,"ACCOUNTID"),cidx=indexBy(currencies,"CURRENCYID");
+  let total=0;
+  for(const t of transactions) {
+    if(t.DELETEDTIME||t.STATUS==="V")
+      continue;
+    const date=fmtDate(t.TRANSDATE);
+    if(date&&date>today)
+      continue;
+    const a=aidx.get(String(t.ACCOUNTID));
+    const c=a? cidx.get(String(a.CURRENCYID)):null;
+    const raw=Number(t.TRANSAMOUNT??0);
+    const converted=t.TRANSCODE==="Deposit"? toBase(raw,c):t.TRANSCODE==="Withdrawal"? -toBase(raw,c):0;
+    if(Number.isFinite(converted))
+      total+=converted;
+  }
+  return total;
+}
 function toggleSplitRow(id) {
   const key=String(id);
   if(state.expandedSplitRows.has(key)) state.expandedSplitRows.delete(key); else state.expandedSplitRows.add(key);
@@ -87,21 +105,14 @@ function renderTransactions() {
   const rows=filterTransactions(state.transactions,filters,state.accounts,state.payees,state.categories);
   const currencies=indexBy(state.currencies,"CURRENCYID");
   const baseCur=currencies.get(String(baseCurrencyId(state.baseCurrencyInfo)));
-  let baseTotal=0;
-  for(const t of rows) {
-    const a=state.accounts.find(x=>String(x.ACCOUNTID)===String(t.ACCOUNTID));
-    const c=a? currencies.get(String(a.CURRENCYID)):null;
-    const raw=Number(t.TRANSAMOUNT??0);
-    const converted=t.TRANSCODE==="Deposit"? toBase(raw,c):t.TRANSCODE==="Withdrawal"? -toBase(raw,c):0;
-    if(Number.isFinite(converted)) baseTotal+=converted;
-  }
+  const baseTotal=filteredNetBase(rows,state.accounts,state.currencies);
   renderMiniOverview("transactionsMiniOverview",[
     { label:"Withdrawals",value:rows.filter(transaction => transaction.TRANSCODE==="Withdrawal").length },
     { label:"Deposits",value:rows.filter(transaction => transaction.TRANSCODE==="Deposit").length },
     { label:"Transfers",value:rows.filter(transaction => transaction.TRANSCODE==="Transfer").length },
     { label:"Voided",value:rows.filter(transaction => transaction.STATUS==="V").length },
     { label:"Net (base)",value:Number.isFinite(baseTotal)? `${baseCur?.CURRENCY_SYMBOL||""} ${baseTotal.toLocaleString(undefined,{ minimumFractionDigits:2, maximumFractionDigits:2 })}`:"—"}
-  ],"Counts follow the current filters; net is converted to base currency.");
+  ],"Counts follow the current filters; net excludes void, deleted and future-dated transactions and is converted to base currency.");
   const accounts=indexBy(state.accounts,"ACCOUNTID"),payees=indexBy(state.payees,"PAYEEID"),cats=indexBy(state.categories,"CATEGID");
   $("txBody").innerHTML=rows.length? rows.map(t => {
     const a=accounts.get(String(t.ACCOUNTID)),dest=accounts.get(String(t.TOACCOUNTID)),p=payees.get(String(t.PAYEEID)),c=cats.get(String(t.CATEGID));
@@ -415,4 +426,4 @@ export function initTransactions(reload) {
     }
   });
 }
-export { renderTransactions,populateNewTx,resetTransactionForm,filterTransactions,transactionPayload,changedFields,defaultCategoryForPayee,splitDetailHtml,toggleSplitRow,clearSplitExpansion };
+export { renderTransactions,populateNewTx,resetTransactionForm,filterTransactions,filteredNetBase,transactionPayload,changedFields,defaultCategoryForPayee,splitDetailHtml,toggleSplitRow,clearSplitExpansion };
