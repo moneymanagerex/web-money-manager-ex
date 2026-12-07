@@ -2,7 +2,7 @@ import { state,$,esc,indexBy,fmtDate,setStatus } from "./core.mjs";
 import { fetchRecords } from "./api.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
 import { localToday } from "./balances.mjs?v=20261205-netbase";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261205-netbase";
 
 let historyRequest=null;
 async function loadStockHistory(force=false) {
@@ -47,15 +47,6 @@ function formatMoney(value,currency) {
   const sym=currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"";
   const formatted=value.toLocaleString(undefined,{ minimumFractionDigits:places,maximumFractionDigits:places });
   return sym? `${sym} ${formatted}`:formatted;
-}
-function toBase(value,currency) {
-  if(!Number.isFinite(value)||!currency)
-    return NaN;
-  const baseId=baseCurrencyId(state.baseCurrencyInfo);
-  if(!baseId||Number(currency.CURRENCYID)===baseId)
-    return value;
-  const rate=Number(currency.BASECONVRATE??0);
-  return rate>0? value/rate:NaN;
 }
 function stockRows() {
   const inputs=[state.stocks,state.transactions,state.shareInfo,state.transactionLinks,state.accounts,state.currencies,state.stockHistory];

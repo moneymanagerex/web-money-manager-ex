@@ -1,17 +1,7 @@
 import { state,$,esc,fmtDate,indexBy } from "./core.mjs";
 import { transactionAmountParts } from "./balances.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
-
-function toBase(value,currency) {
-  if(!Number.isFinite(value)||!currency)
-    return NaN;
-  const baseId=baseCurrencyId(state.baseCurrencyInfo);
-  if(!baseId||Number(currency.CURRENCYID)===baseId)
-    return value;
-  const rate=Number(currency.BASECONVRATE??0);
-  return rate>0? value/rate:NaN;
-}
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261205-netbase";
 
 function assetAccount(asset,accounts) {
   const name=String(asset.ASSETNAME??"").trim().toLowerCase();

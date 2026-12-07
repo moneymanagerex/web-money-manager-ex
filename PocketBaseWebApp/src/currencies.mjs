@@ -46,6 +46,16 @@ export function baseCurrencyId(rows) {
   return rows.length === 1 ? validCurrencyId(rows[0].INFOVALUE) : null;
 }
 
+export function toBase(value,currency) {
+  if(!Number.isFinite(value)||!currency)
+    return NaN;
+  const baseId=baseCurrencyId(state.baseCurrencyInfo);
+  if(!baseId||Number(currency.CURRENCYID)===baseId)
+    return value;
+  const rate=Number(currency.BASECONVRATE??0);
+  return rate>0? value/rate:NaN;
+}
+
 export function canSetBaseCurrency(rows, existingIds = null) {
   if (rows.length === 0) return true;
   if (rows.length !== 1) return false;

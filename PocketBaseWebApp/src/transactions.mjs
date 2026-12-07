@@ -3,18 +3,7 @@ import { api,fetchRecords } from "./api.mjs?v=20261205-netbase";
 import { runBatch,assertBatchFits } from "./batch.mjs?v=20261205-netbase";
 import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
-
-
-function toBase(value,currency) {
-  if(!Number.isFinite(value)||!currency)
-    return NaN;
-  const baseId=baseCurrencyId(state.baseCurrencyInfo);
-  if(!baseId||Number(currency.CURRENCYID)===baseId)
-    return value;
-  const rate=Number(currency.BASECONVRATE??0);
-  return rate>0? value/rate:NaN;
-}
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261205-netbase";
 
 const SPLIT_COLLECTION="SPLITTRANSACTIONS_V1";
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;

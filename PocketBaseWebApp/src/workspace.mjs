@@ -7,18 +7,8 @@ import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.m
 import { accountBalance,decimalToNumber,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261205-netbase";
 import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261205-netbase";
 import { renderAssets,initAssets } from "./assets.mjs?v=20261205-netbase";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261205-netbase";
 import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261205-netbase";
-
-function toBase(value,currency) {
-  if(!Number.isFinite(value)||!currency)
-    return NaN;
-  const baseId=baseCurrencyId(state.baseCurrencyInfo);
-  if(!baseId||Number(currency.CURRENCYID)===baseId)
-    return value;
-  const rate=Number(currency.BASECONVRATE??0);
-  return rate>0? value/rate:NaN;
-}
 async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;

@@ -2,16 +2,7 @@ import { state,$,esc,setStatus,fmtDate,newBusinessId,indexBy } from "./core.mjs"
 import { api } from "./api.mjs?v=20261205-netbase";
 import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
-import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
-function toBase(value,currency) {
-  if(!Number.isFinite(value)||!currency)
-    return NaN;
-  const baseId=baseCurrencyId(state.baseCurrencyInfo);
-  if(!baseId||Number(currency.CURRENCYID)===baseId)
-    return value;
-  const rate=Number(currency.BASECONVRATE??0);
-  return rate>0? value/rate:NaN;
-}
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261205-netbase";
 
 let reloadWorkspace;
 function renderAccounts() {
