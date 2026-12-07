@@ -143,9 +143,9 @@ test("addTxSplitRow and resetTxSplitRows manage the split container", async t =>
 
 // ─── Transfer restriction ──────────────────────────────────────────────────────
 
-test("transactionPayload rejects splits for Transfer transactions", async t => {
+test("transactionPayload accepts splits for Transfer transactions", async t => {
   const { state } = await import(modulePath("core"));
-  const { transactionPayload, resetTxSplitRows } = await import(modulePath("transactions"));
+  const { transactionPayload } = await import(modulePath("transactions"));
   const prev = { accounts: state.accounts, categories: state.categories, payees: state.payees };
   const previousDocument = globalThis.document;
   const elements = new Map();
@@ -196,7 +196,10 @@ test("transactionPayload rejects splits for Transfer transactions", async t => {
     };
     elements.set("txSplitRowsContainer", splitContainer);
 
-    assert.throws(() => transactionPayload(), /Split categories are not supported for transfers/);
+    const result = transactionPayload();
+    assert.equal(result.payload.TRANSCODE, "Transfer");
+    assert.equal(result.splits.length, 2);
+    assert.equal(result.payload.CATEGID, null);
   } finally {
     state.accounts = prev.accounts;
     state.categories = prev.categories;
@@ -612,43 +615,11 @@ test("batch API unavailability produces a clear error message", async t => {
 
 // ─── Split section hidden for transfers ─────────────────────────────────────────
 
-test("updateTransferFields hides split section for Transfer type", async t => {
-  const { state } = await import(modulePath("core"));
-  const previousDocument = globalThis.document;
-  const elements = new Map();
-  let splitSectionHidden = false;
-  const element = id => {
-    if (!elements.has(id)) {
-      const el = {
-        value: "", checked: false, disabled: false, textContent: "", innerHTML: "", options: [],
-        required: false,
-        classList: {
-          toggle(cls, force) {
-            if (id === "txSplitSection" && cls === "hidden") splitSectionHidden = force;
-          },
-          add() {}, remove() {}
-        },
-        addEventListener() {}
-      };
-      elements.set(id, el);
-    }
-    return elements.get(id);
-  };
-  globalThis.document = { getElementById: element, querySelectorAll: () => [] };
-  try {
-    state.accounts = [
-      { ACCOUNTID: 1, ACCOUNTNAME: "Checking", CURRENCYID: 10 },
-      { ACCOUNTID: 2, ACCOUNTNAME: "Savings", CURRENCYID: 10 }
-    ];
-    // We need to call updateTransferFields which is not exported directly.
-    // Instead verify the source has the logic.
-    const fs = require("fs");
-    const src = fs.readFileSync(require("path").resolve(__dirname, "../../PocketBaseWebApp/src/transactions.mjs"), "utf8");
-    assert.match(src, /splitSection.*classList\.toggle\("hidden",transfer\)/);
-  } finally {
-    if (previousDocument === undefined) delete globalThis.document;
-    else globalThis.document = previousDocument;
-  }
+test("updateTransferFields does NOT hide split section for Transfer type", async t => {
+  const fs = require("fs");
+  const src = fs.readFileSync(require("path").resolve(__dirname, "../../PocketBaseWebApp/src/transactions.mjs"), "utf8");
+  // The split section should remain visible for all transaction types
+  assert.doesNotMatch(src, /splitSection.*classList\.toggle\("hidden",transfer\)/);
 });
 
 // ─── collectTxSplitData edge cases ──────────────────────────────────────────────

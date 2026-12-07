@@ -319,9 +319,6 @@ function updateTransferFields() {
   $("txReceivedLabel").classList.toggle("hidden",!transfer);
   $("txAmountCaption").textContent=transfer? "Amount sent":"Amount";
   $("newTxDestination").required=transfer;
-  // Hide split section for transfers (not supported).
-  const splitSection=$("txSplitSection");
-  if(splitSection) splitSection.classList.toggle("hidden",transfer);
   if(transfer)
     $("newTxPayee").value="-1";
   const a=state.accounts.find(x => String(x.ACCOUNTID)===$("newTxAccount").value),b=state.accounts.find(x => String(x.ACCOUNTID)===$("newTxDestination").value);
@@ -417,9 +414,6 @@ function transactionPayload() {
   // Validate splits
   const splits=collectTxSplitData();
   if(splits.length) {
-    // Splits are only supported for Withdrawal and Deposit, not Transfer.
-    if(code==="Transfer")
-      throw Error("Split categories are not supported for transfers.");
     // Parent category and splits are mutually exclusive.
     if(category!==null)
       throw Error("Remove the parent category before using split categories, or remove the splits.");
