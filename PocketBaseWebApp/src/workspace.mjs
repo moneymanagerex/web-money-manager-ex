@@ -64,7 +64,6 @@ async function loadWorkspace() {
   const protectedReasons=new Map();
   for(const x of links) { const k=String(x.CHECKINGACCOUNTID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"linked asset/stock"]); }
   for(const x of shares) { const k=String(x.CHECKINGACCOUNTID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"linked stock"]); }
-  for(const x of splits) { const k=String(x.TRANSID); protectedReasons.set(k,[...(protectedReasons.get(k)??[]),"split"]); }
   state.protectedTransactions=new Map([...protectedReasons].map(([k,reasons]) => [k,reasons.join(" + ")]));
   const active=transactions.filter(t => !t.DELETEDTIME);
   renderAccounts();

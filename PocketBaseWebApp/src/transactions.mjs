@@ -1,8 +1,13 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
 import { api,fetchRecords } from "./api.mjs?v=20261205-netbase";
+import { runBatch } from "./batch.mjs?v=20261205-netbase";
 import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
 import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
+
+// Batch size limit — must be <= PocketBase's configured batch.maxRequests.
+// The default PocketBase limit is 512; deployments may lower it.
+const BATCH_MAX_REQUESTS=512;
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
@@ -14,7 +19,10 @@ function toBase(value,currency) {
   return rate>0? value/rate:NaN;
 }
 
-let reloadWorkspace,pendingCreate=null,receivedManually=false,priorSameCurrency=false;
+const SPLIT_COLLECTION="SPLITTRANSACTIONS_V1";
+const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;
+
+let reloadWorkspace,pendingCreate=null,receivedManually=false,priorSameCurrency=false,txSplitRowCounter=0;
 function filteredNetBase(transactions,accounts,currencies,today=localToday()) {
   const aidx=indexBy(accounts,"ACCOUNTID"),cidx=indexBy(currencies,"CURRENCYID");
   let total=0;
@@ -39,6 +47,137 @@ function toggleSplitRow(id) {
 }
 function clearSplitExpansion() {
   state.expandedSplitRows.clear();
+}
+
+// ── Transaction split form helpers ────────────────────────────────────────────
+
+function getTxSplitRowHtml(split={}) {
+  const id=split.id??"";
+  const categoryId=split.CATEGID??"";
+  const hasCategory=(state.categories??[]).some(c => String(c.CATEGID)===String(categoryId));
+  const options=(state.categories??[]).map(c =>
+    `<option value="${esc(c.CATEGID)}"${String(c.CATEGID)===String(categoryId)? " selected":""}>${esc(c.CATEGNAME)}</option>`
+  ).join("");
+  const missing=categoryId!==""&&!hasCategory? `<option value="${esc(categoryId)}" selected>Missing category (${esc(categoryId)})</option>`:"";
+  const amount=split.SPLITTRANSAMOUNT??"";
+  return `<div class="schedule-split-row" data-split-id="tx-split-${++txSplitRowCounter}" data-record-id="${esc(id)}">
+    <select class="split-category" aria-label="Category">${missing}<option value="">No category</option>${options}</select>
+    <input type="number" min="0" step="any" inputmode="decimal" class="split-amount" placeholder="Amount" value="${esc(amount)}">
+    <input type="text" class="split-notes" placeholder="Notes" value="${esc(split.NOTES??"")}">
+    <button type="button" class="remove-split-row" title="Remove this split">&times;</button>
+  </div>`;
+}
+
+function resetTxSplitRows() {
+  const container=$("txSplitRowsContainer");
+  if(!container) return;
+  container.innerHTML="";
+  txSplitRowCounter=0;
+  updateTxSplitTotal();
+}
+
+function addTxSplitRow(split={}) {
+  const container=$("txSplitRowsContainer");
+  if(!container) return;
+  container.insertAdjacentHTML("beforeend",getTxSplitRowHtml(split));
+  updateTxSplitTotal();
+}
+
+function populateTxSplitRows(transId,{ clearIds=false }={}) {
+  const container=$("txSplitRowsContainer");
+  if(!container) return;
+  container.innerHTML="";
+  txSplitRowCounter=0;
+  for(const split of (state.splitTransactions?.get(String(transId))??[]))
+    addTxSplitRow(clearIds? { ...split,id:"" }:split);
+  updateTxSplitTotal();
+}
+
+function removeTxSplitRow(button) {
+  const container=$("txSplitRowsContainer");
+  if(!container||!container.contains(button)) return;
+  button.closest(".schedule-split-row").remove();
+  updateTxSplitTotal();
+}
+
+function collectTxSplitData() {
+  const container=$("txSplitRowsContainer");
+  if(!container) return [];
+  const rows=[];
+  for(const row of container.querySelectorAll(".schedule-split-row")) {
+    const amountValue=row.querySelector(".split-amount")?.value??"";
+    const categoryValue=row.querySelector(".split-category")?.value??"";
+    const notes=row.querySelector(".split-notes")?.value??"";
+    // Skip completely blank rows (no amount, no category, no notes)
+    if(!amountValue.trim()&&!categoryValue&&!notes.trim()) continue;
+    // A row with an amount but no category or vice versa is incomplete
+    if(!amountValue.trim()&&categoryValue)
+      throw Error("Every split row needs an amount.");
+    if(amountValue.trim()&&!categoryValue)
+      throw Error("Every split row needs a category.");
+    // Preserve raw decimal string for exact arithmetic; validate precision here.
+    parseStoredNumber(amountValue); // throws if precision loss
+    rows.push({
+      id:row.dataset.recordId||null,
+      CATEGID:Number(categoryValue),
+      SPLITTRANSAMOUNT:parseStoredNumber(amountValue),
+      _rawAmount:amountValue.trim(),
+      NOTES:notes
+    });
+  }
+  return rows;
+}
+
+function calculateTxSplitTotal() {
+  const container=$("txSplitRowsContainer");
+  if(!container) return null;
+  try {
+    return sumDecimals([...container.querySelectorAll(".split-amount")].map(input => input.value||"0"));
+  } catch { return null; }
+}
+
+function updateTxSplitTotal() {
+  const element=$("txSplitTotal");
+  if(!element) return;
+  const total=calculateTxSplitTotal();
+  const count=$("txSplitRowsContainer")?.querySelectorAll(".schedule-split-row").length??0;
+  if(total===null) {
+    element.innerHTML='<span class="muted">Split total unavailable</span>';
+    return;
+  }
+  element.textContent=count? `Split total: ${formatDecimal(total)}`:"";
+}
+
+function sameAmount(left,right) {
+  const scale=Math.max(left.scale,right.scale);
+  return left.units*10n**BigInt(scale-left.scale)===right.units*10n**BigInt(scale-right.scale);
+}
+
+function txSplitRequests(original,desired,transId) {
+  const byId=new Map(original.filter(s => s.id).map(s => [s.id,s]));
+  const kept=new Set(),requests=[];
+  for(const split of desired) {
+    const body={ CATEGID:split.CATEGID,SPLITTRANSAMOUNT:split.SPLITTRANSAMOUNT,NOTES:split.NOTES };
+    const existing=split.id? byId.get(split.id):null;
+    if(existing) {
+      kept.add(existing.id);
+      const changed=Number(existing.CATEGID??0)!==Number(body.CATEGID??0)||
+        Number(existing.SPLITTRANSAMOUNT??0)!==Number(body.SPLITTRANSAMOUNT??0)||
+        String(existing.NOTES??"")!==String(body.NOTES??"");
+      if(changed)
+        requests.push({ method:"PATCH",url:recordPath(SPLIT_COLLECTION,existing.id),body });
+    } else {
+      requests.push({
+        method:"POST",
+        url:recordPath(SPLIT_COLLECTION),
+        body:{ SPLITTRANSID:newBusinessId(),TRANSID:transId,...body }
+      });
+    }
+  }
+  for(const split of original)
+    if(split.id&&!kept.has(split.id))
+      requests.push({ method:"DELETE",url:recordPath(SPLIT_COLLECTION,split.id) });
+  return requests;
 }
 const statuses={ "": "Unreconciled",R: "Reconciled",V: "Void",F: "Follow up",D: "Duplicate" };
 const timestamp=() => new Date().toISOString().replace("T"," ").slice(0,19);
@@ -180,6 +319,9 @@ function updateTransferFields() {
   $("txReceivedLabel").classList.toggle("hidden",!transfer);
   $("txAmountCaption").textContent=transfer? "Amount sent":"Amount";
   $("newTxDestination").required=transfer;
+  // Hide split section for transfers (not supported).
+  const splitSection=$("txSplitSection");
+  if(splitSection) splitSection.classList.toggle("hidden",transfer);
   if(transfer)
     $("newTxPayee").value="-1";
   const a=state.accounts.find(x => String(x.ACCOUNTID)===$("newTxAccount").value),b=state.accounts.find(x => String(x.ACCOUNTID)===$("newTxDestination").value);
@@ -212,14 +354,19 @@ function resetTransactionForm() {
   $("txFormTitle").textContent="New transaction";
   $("createTxButton").textContent="Create transaction";
   $("clearEdit").classList.add("hidden");
+  resetTxSplitRows();
   populateNewTx();
   setStatus("createTxStatus","");
 }
 function selectTxById(id,duplicate=false) {
   const t=state.transactions.find(x => x.id===id);
-  if(!t||t.DELETEDTIME||state.protectedTransactions.has(String(t.TRANSID))||
+  if(!t||t.DELETEDTIME||
     !["Withdrawal","Deposit","Transfer"].includes(t.TRANSCODE)||!Object.hasOwn(statuses,t.STATUS??""))
     return;
+  // Allow editing transactions that only have splits as their protection reason
+  // (asset/stock-linked remain read-only).
+  const reason=state.protectedTransactions.get(String(t.TRANSID));
+  if(reason&&reason!=="split") return;
   $("transactionFormPanel").open=true;
   if(pendingCreate) {
     setStatus("createTxStatus","Resolve or cancel the unconfirmed creation before selecting another transaction.","error");
@@ -237,6 +384,7 @@ function selectTxById(id,duplicate=false) {
   receivedManually=true;
   $("newTxStatus").value=t.STATUS??"";
   $("newTxNotes").value=t.NOTES??"";
+  populateTxSplitRows(t.TRANSID,{ clearIds:duplicate });
   $("txFormTitle").textContent=duplicate? `Duplicate transaction ${t.TRANSID}`:`Edit transaction ${t.TRANSID}`;
   $("createTxButton").textContent=duplicate? "Create duplicate":"Save changes";
   $("clearEdit").classList.remove("hidden");
@@ -266,7 +414,30 @@ function transactionPayload() {
     throw Error("Choose an existing payee.");
   if(category!==null&&!state.categories.some(c => Number(c.CATEGID)===category))
     throw Error("Choose an existing category.");
-  return { ACCOUNTID: account,TOACCOUNTID: code==="Transfer"? destination:null,PAYEEID: payee,TRANSCODE: code,TRANSAMOUNT: amount,TOTRANSAMOUNT: code==="Transfer"? received:null,STATUS: $("newTxStatus").value,NOTES: $("newTxNotes").value,CATEGID: category,TRANSDATE: $("newTxDate").value };
+  // Validate splits
+  const splits=collectTxSplitData();
+  if(splits.length) {
+    // Splits are only supported for Withdrawal and Deposit, not Transfer.
+    if(code==="Transfer")
+      throw Error("Split categories are not supported for transfers.");
+    // Parent category and splits are mutually exclusive.
+    if(category!==null)
+      throw Error("Remove the parent category before using split categories, or remove the splits.");
+    for(const split of splits) {
+      if(!state.categories.some(c => Number(c.CATEGID)===split.CATEGID))
+        throw Error("Every split must use an existing category.");
+      if(split.SPLITTRANSAMOUNT<=0)
+        throw Error("Every split amount must be greater than zero.");
+    }
+    // Use raw decimal strings for exact total comparison.
+    let splitTotal;
+    try { splitTotal=sumDecimals(splits.map(s => s._rawAmount)); } catch { throw Error("The split total cannot be calculated accurately."); }
+    const txDecimal=decimal($("newTxAmount").value);
+    if(!sameAmount(txDecimal,splitTotal))
+      throw Error("Split categories must add up to the transaction amount.");
+    return { payload:{ ACCOUNTID: account,TOACCOUNTID: null,PAYEEID: payee,TRANSCODE: code,TRANSAMOUNT: amount,TOTRANSAMOUNT: null,STATUS: $("newTxStatus").value,NOTES: $("newTxNotes").value,CATEGID: null,TRANSDATE: $("newTxDate").value },splits };
+  }
+  return { payload:{ ACCOUNTID: account,TOACCOUNTID: code==="Transfer"? destination:null,PAYEEID: payee,TRANSCODE: code,TRANSAMOUNT: amount,TOTRANSAMOUNT: code==="Transfer"? received:null,STATUS: $("newTxStatus").value,NOTES: $("newTxNotes").value,CATEGID: category,TRANSDATE: $("newTxDate").value },splits:[] };
 }
 function changedFields(payload,selected) {
   const original={ ...selected,
@@ -284,12 +455,40 @@ async function checkEditable(t) {
   const key=Number(t.TRANSID);
   if(!Number.isSafeInteger(key)||key<=0)
     throw Error("Invalid transaction ID; cannot verify related records.");
-  const [current,splits,links,shares]=await Promise.all([api(state.base,txPath(t.id),{},state.token),fetchRecords("SPLITTRANSACTIONS_V1","",`TRANSID = ${key}`),fetchRecords("TRANSLINK_V1","",`CHECKINGACCOUNTID = ${key}`),fetchRecords("SHAREINFO_V1","",`CHECKINGACCOUNTID = ${key}`)]);
-  if(splits.length||links.length||shares.length)
-    throw Error("Split or asset/stock-linked transactions are read-only in this app.");
+  const [current,links,shares]=await Promise.all([api(state.base,txPath(t.id),{},state.token),fetchRecords("TRANSLINK_V1","",`CHECKINGACCOUNTID = ${key}`),fetchRecords("SHAREINFO_V1","",`CHECKINGACCOUNTID = ${key}`)]);
+  if(links.length||shares.length)
+    throw Error("Asset/stock-linked transactions are read-only in this app.");
   const fields=["TRANSID","ACCOUNTID","TOACCOUNTID","PAYEEID","TRANSCODE","TRANSAMOUNT","TOTRANSAMOUNT","STATUS","NOTES","CATEGID","TRANSDATE","LASTUPDATEDTIME","DELETEDTIME"];
   if(fields.some(field => String(current[field]??"")!==String(t[field]??"")))
     throw Error("This transaction changed since loading. Refresh and review it before editing.");
+}
+
+// Concurrency check for splits: fetches current split records from the server
+// and compares them against what was loaded when the workspace was fetched.
+async function checkSplitsUnchanged(transId) {
+  const key=Number(transId);
+  if(!Number.isSafeInteger(key)||key<=0) return; // no valid ID, skip check
+  const serverSplits=await fetchRecords(SPLIT_COLLECTION,"",""+`TRANSID = ${key}`);
+  const loadedSplits=state.splitTransactions?.get(String(transId))??[];
+  // Compare by set of record ids and their field values.
+  const serverMap=new Map(serverSplits.map(s => [s.id,s]));
+  const loadedMap=new Map(loadedSplits.map(s => [s.id,s]));
+  if(serverMap.size!==loadedMap.size)
+    throw Error(`Transaction ${transId} splits changed on the server (count differs). Refresh and retry.`);
+  for(const [id,server] of serverMap) {
+    const loaded=loadedMap.get(id);
+    if(!loaded)
+      throw Error(`Transaction ${transId} splits changed on the server (new split added). Refresh and retry.`);
+    if(Number(server.CATEGID??0)!==Number(loaded.CATEGID??0)||
+       Number(server.SPLITTRANSAMOUNT??0)!==Number(loaded.SPLITTRANSAMOUNT??0)||
+       String(server.NOTES??"")!==String(loaded.NOTES??""))
+      throw Error(`Transaction ${transId} splits changed on the server (values differ). Refresh and retry.`);
+  }
+}
+
+function assertBatchFits(requests) {
+  if(requests.length>BATCH_MAX_REQUESTS)
+    throw Error(`Too many operations for a single batch (${requests.length}/${BATCH_MAX_REQUESTS}). Reduce the number of splits or contact your administrator to increase batch.maxRequests in PocketBase.`);
 }
 async function reloadAfterMutation(message,statusId="createTxStatus") {
   try {
@@ -347,6 +546,14 @@ export function initTransactions(reload) {
     if(category)
       $("newTxCategory").value=category;
   });
+  $("addTxSplitRowBtn")?.addEventListener("click",() => addTxSplitRow());
+  $("txSplitRowsContainer")?.addEventListener("click",event => {
+    const button=event.target.closest(".remove-split-row");
+    if(button) removeTxSplitRow(button);
+  });
+  $("txSplitRowsContainer")?.addEventListener("input",event => {
+    if(event.target.matches(".split-amount")) updateTxSplitTotal();
+  });
   $("clearEdit").addEventListener("click",() => {
     if(pendingCreate&&!confirm("The previous creation may have succeeded. Check the transaction list before creating another. Cancel this pending form?"))
       return;
@@ -372,12 +579,23 @@ export function initTransactions(reload) {
     const button=$("createTxButton");
     button.disabled=true;
     try {
-      const payload=transactionPayload(),selected=state.selected;
+      const { payload,splits }=transactionPayload(),selected=state.selected;
       if(selected) {
         await checkEditable(selected);
+        // Concurrency check: ensure splits haven't changed on the server.
+        await checkSplitsUnchanged(selected.TRANSID);
         const changes=changedFields(payload,selected);
+        const originalSplits=(state.splitTransactions?.get(String(selected.TRANSID))??[]).map(s => ({ id:s.id,CATEGID:s.CATEGID,SPLITTRANSAMOUNT:s.SPLITTRANSAMOUNT,NOTES:s.NOTES }));
+        const splitReqs=txSplitRequests(originalSplits,splits,Number(selected.TRANSID));
+        // Build batch: patch transaction + split CRUD
+        const requests=[];
+        if(Object.keys(changes).length)
+          requests.push({ method:"PATCH",url:`/api/collections/CHECKINGACCOUNT_V1/records/${selected.id}`,body:{ ...changes,LASTUPDATEDTIME: timestamp() } });
+        requests.push(...splitReqs);
+        assertBatchFits(requests);
         try {
-          await api(state.base,txPath(selected.id),{ method: "PATCH",body: JSON.stringify({ ...changes,LASTUPDATEDTIME: timestamp() }) },state.token);
+          if(requests.length)
+            await runBatch(requests);
         }
         catch(err) {
           if(err.uncertain)
@@ -388,7 +606,7 @@ export function initTransactions(reload) {
         await reloadAfterMutation(`Transaction ${selected.TRANSID} saved.`);
       }
       else {
-        const fingerprint=JSON.stringify(payload);
+        const fingerprint=JSON.stringify(payload)+JSON.stringify(splits);
         const retrying=Boolean(pendingCreate);
         if(pendingCreate&&pendingCreate.fingerprint!==fingerprint)
           throw Error("The earlier creation is unconfirmed. Restore the original form or cancel it after checking the transaction list.");
@@ -403,8 +621,19 @@ export function initTransactions(reload) {
         }
         const id=pendingCreate?.id??newBusinessId();
         pendingCreate={ id,fingerprint };
+        // Build batch: create transaction + create splits atomically
+        const txBody={ ...payload,TRANSID: id,TRANSACTIONNUMBER: "",LASTUPDATEDTIME: timestamp(),DELETEDTIME: "",FOLLOWUPID: null,COLOR: null };
+        const requests=[{ method:"POST",url:recordPath("CHECKINGACCOUNT_V1"),body:txBody }];
+        for(const split of splits) {
+          requests.push({
+            method:"POST",
+            url:recordPath(SPLIT_COLLECTION),
+            body:{ SPLITTRANSID:newBusinessId(),TRANSID:id,CATEGID:split.CATEGID,SPLITTRANSAMOUNT:split.SPLITTRANSAMOUNT,NOTES:split.NOTES }
+          });
+        }
+        assertBatchFits(requests);
         try {
-          await api(state.base,txPath(),{ method: "POST",body: JSON.stringify({ ...payload,TRANSID: id,TRANSACTIONNUMBER: "",LASTUPDATEDTIME: timestamp(),DELETEDTIME: "",FOLLOWUPID: null,COLOR: null }) },state.token);
+          await runBatch(requests);
         }
         catch(err) {
           if(err.uncertain||retrying||err.message.toLowerCase().includes("transid")) {
@@ -426,4 +655,4 @@ export function initTransactions(reload) {
     }
   });
 }
-export { renderTransactions,populateNewTx,resetTransactionForm,filterTransactions,filteredNetBase,transactionPayload,changedFields,defaultCategoryForPayee,splitDetailHtml,toggleSplitRow,clearSplitExpansion };
+export { renderTransactions,populateNewTx,resetTransactionForm,filterTransactions,filteredNetBase,transactionPayload,changedFields,defaultCategoryForPayee,splitDetailHtml,toggleSplitRow,clearSplitExpansion,txSplitRequests,collectTxSplitData,addTxSplitRow,resetTxSplitRows,populateTxSplitRows,updateTxSplitTotal };
