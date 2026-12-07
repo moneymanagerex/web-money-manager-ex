@@ -911,7 +911,7 @@ test("split totals use exact decimal math and reject invalid input", async t => 
 });
 
 test("split breakdown renders categories, amounts and notes with an honest total check", async t => {
-  const { splitDetailHtml } = await import(modulePath("transactions"));
+  const { splitDetailHtml } = await import(modulePath("splits"));
   const categories = new Map([["5", { CATEGID: 5, CATEGNAME: "Food & <drinks>" }]]);
   const transaction = { TRANSAMOUNT: "100.00" };
   const html = splitDetailHtml(transaction, [
@@ -926,7 +926,7 @@ test("split breakdown renders categories, amounts and notes with an honest total
 });
 
 test("split breakdown reports mismatch and unavailable totals honestly", async t => {
-  const { splitDetailHtml } = await import(modulePath("transactions"));
+  const { splitDetailHtml } = await import(modulePath("splits"));
   const categories = new Map();
   const html = splitDetailHtml({ TRANSAMOUNT: "100.00" }, [
     { SPLITTRANSID: 1, TRANSID: 7, CATEGID: 0, SPLITTRANSAMOUNT: "60.00", NOTES: "" },

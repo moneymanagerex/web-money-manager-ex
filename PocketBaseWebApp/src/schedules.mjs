@@ -3,7 +3,7 @@ import { api,fetchRecords } from "./api.mjs?v=20261205-netbase";
 import { runBatch,assertBatchFits } from "./batch.mjs?v=20261205-netbase";
 import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
-import { splitDetailHtml } from "./transactions.mjs?v=20261205-netbase";
+import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData as collectSplitRows,splitDiffRequests } from "./splits.mjs?v=20261205-netbase";
 import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261205-netbase";
 import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261205-netbase";
 
@@ -49,20 +49,8 @@ function getStatusBadge(status) {
 // ── Split rows ──────────────────────────────────────────────────────────────
 
 function getSplitRowHtml(split={}) {
-  const id=split.id??"";
-  const categoryId=split.CATEGID??"";
-  const hasCategory=(state.categories??[]).some(category => String(category.CATEGID)===String(categoryId));
-  const options=(state.categories??[]).map(category =>
-    `<option value="${esc(category.CATEGID)}"${String(category.CATEGID)===String(categoryId)? " selected":""}>${esc(category.CATEGNAME)}</option>`
-  ).join("");
-  const missing=categoryId!==""&&!hasCategory? `<option value="${esc(categoryId)}" selected>Missing category (${esc(categoryId)})</option>`:"";
-  const amount=split.SPLITTRANSAMOUNT??"";
-  return `<div class="schedule-split-row" data-split-id="split-row-${++splitRowCounter}" data-record-id="${esc(id)}">
-    <select class="split-category" aria-label="Category">${missing}<option value="">No category</option>${options}</select>
-    <input type="number" min="0" step="any" inputmode="decimal" class="split-amount" placeholder="Amount" value="${esc(amount)}">
-    <input type="text" class="split-notes" placeholder="Notes" value="${esc(split.NOTES??"")}">
-    <button type="button" class="remove-split-row" title="Remove this split">&times;</button>
-  </div>`;
+  const result=splitRowHtml(split,{ counter:++splitRowCounter,idPrefix:"split-row-",categories:state.categories??[] });
+  return result.html;
 }
 
 function resetSplitRows() {
@@ -102,38 +90,7 @@ function removeSplitRow(button) {
 }
 
 function collectSplitData() {
-  const container=$("splitRowsContainer");
-  if(!container)
-    return [];
-  const rows=[];
-  for(const row of container.querySelectorAll(".schedule-split-row")) {
-    const amountValue=row.querySelector(".split-amount")?.value??"";
-    const categoryValue=row.querySelector(".split-category")?.value??"";
-    const notes=row.querySelector(".split-notes")?.value??"";
-    // Skip completely blank rows (no amount, no category, no notes).
-    if(!amountValue.trim()&&!categoryValue&&!notes.trim()) continue;
-    // A row with a category but no amount is incomplete.
-    if(!amountValue.trim()&&categoryValue)
-      throw Error("Every split row needs an amount.");
-    // Notes without amount or category: treat as incomplete to avoid losing input.
-    if(!amountValue.trim()&&!categoryValue&&notes.trim())
-      throw Error("A split row with only notes is incomplete — add an amount and category or remove the row.");
-    // Validate that the amount can be stored without precision loss.
-    parseStoredNumber(amountValue);
-    // Empty category value → null (schema allows nullable CATEGID).
-    // Non-empty but non-numeric → reject (avoids NaN leaking to server).
-    const catId = categoryValue.trim()
-      ? (Number.isSafeInteger(Number(categoryValue)) ? Number(categoryValue) : (() => { throw Error("Split category must be a valid integer ID or empty."); })())
-      : null;
-    rows.push({
-      id:row.dataset.recordId||null,
-      CATEGID:catId,
-      SPLITTRANSAMOUNT:parseStoredNumber(amountValue),
-      _rawAmount:amountValue.trim(),
-      NOTES:notes
-    });
-  }
-  return rows;
+  return collectSplitRows($("splitRowsContainer"));
 }
 
 function calculateSplitTotal() {
@@ -161,37 +118,10 @@ function updateSplitTotal() {
   element.textContent=count? `Split total: ${formatDecimal(total)}`:"";
 }
 
-function sameAmount(left,right) {
-  const scale=Math.max(left.scale,right.scale);
-  return left.units*10n**BigInt(scale-left.scale)===right.units*10n**BigInt(scale-right.scale);
-}
+
 
 function splitRequests(original,desired,bdid) {
-  const byId=new Map(original.filter(split => split.id).map(split => [split.id,split]));
-  const kept=new Set(),requests=[];
-  for(const split of desired) {
-    const body={ CATEGID:split.CATEGID,SPLITTRANSAMOUNT:split.SPLITTRANSAMOUNT,NOTES:split.NOTES };
-    const existing=split.id? byId.get(split.id):null;
-    if(existing) {
-      kept.add(existing.id);
-      const changed=Number(existing.CATEGID??0)!==Number(body.CATEGID??0)||
-        Number(existing.SPLITTRANSAMOUNT??0)!==Number(body.SPLITTRANSAMOUNT??0)||
-        String(existing.NOTES??"")!==String(body.NOTES??"");
-      if(changed)
-        requests.push({ method:"PATCH",url:recordPath(BUDGET_SPLIT_COLLECTION,existing.id),body });
-    }
-    else {
-      requests.push({
-        method:"POST",
-        url:recordPath(BUDGET_SPLIT_COLLECTION),
-        body: { SPLITTRANSID:newBusinessId(),TRANSID:bdid,...body }
-      });
-    }
-  }
-  for(const split of original)
-    if(split.id&&!kept.has(split.id))
-      requests.push({ method:"DELETE",url:recordPath(BUDGET_SPLIT_COLLECTION,split.id) });
-  return requests;
+  return splitDiffRequests(original,desired,bdid,BUDGET_SPLIT_COLLECTION);
 }
 
 // ── Form helpers ────────────────────────────────────────────────────────────
