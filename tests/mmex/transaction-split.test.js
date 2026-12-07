@@ -384,7 +384,7 @@ test("transactionPayload rejects zero or negative split amounts", async t => {
   }
 });
 
-test("transactionPayload rejects invalid category in splits", async t => {
+test("transactionPayload rejects unknown non-zero category in splits", async t => {
   const { state } = await import(modulePath("core"));
   const { transactionPayload } = await import(modulePath("transactions"));
   const prev = { accounts: state.accounts, categories: state.categories, payees: state.payees };
@@ -426,7 +426,68 @@ test("transactionPayload rejects invalid category in splits", async t => {
     };
     elements.set("txSplitRowsContainer", splitContainer);
 
-    assert.throws(() => transactionPayload(), /Every split must use an existing category/);
+    assert.throws(() => transactionPayload(), /unknown category #99/);
+  } finally {
+    state.accounts = prev.accounts;
+    state.categories = prev.categories;
+    state.payees = prev.payees;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
+
+test("transactionPayload accepts splits with no category (null CATEGID)", async t => {
+  const { state } = await import(modulePath("core"));
+  const { transactionPayload } = await import(modulePath("transactions"));
+  const prev = { accounts: state.accounts, categories: state.categories, payees: state.payees };
+  const previousDocument = globalThis.document;
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      const el = { value: "", checked: false, disabled: false, textContent: "", innerHTML: "", options: [], classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {} };
+      elements.set(id, el);
+    }
+    return elements.get(id);
+  };
+  globalThis.document = { getElementById: element, querySelectorAll: () => [] };
+  try {
+    state.accounts = [{ ACCOUNTID: 1, ACCOUNTNAME: "Checking", CURRENCYID: 10 }];
+    state.categories = [{ CATEGID: 5, CATEGNAME: "Food" }];
+    state.payees = [];
+
+    element("newTxCode").value = "Withdrawal";
+    element("newTxAccount").value = "1";
+    element("newTxDestination").value = "";
+    element("newTxAmount").value = "100";
+    element("newTxStatus").value = "";
+    element("newTxNotes").value = "";
+    element("newTxDate").value = "2026-01-15";
+    element("newTxPayee").value = "-1";
+    element("newTxCategory").value = "";
+
+    // Split with amount but no category (empty value -> CATEGID becomes null)
+    const splitContainer = {
+      querySelectorAll: () => [
+        { dataset: {}, querySelector: sel => {
+          if (sel === ".split-amount") return { value: "60" };
+          if (sel === ".split-category") return { value: "" };
+          if (sel === ".split-notes") return { value: "no category" };
+          return null;
+        }},
+        { dataset: {}, querySelector: sel => {
+          if (sel === ".split-amount") return { value: "40" };
+          if (sel === ".split-category") return { value: "5" };
+          if (sel === ".split-notes") return { value: "" };
+          return null;
+        }}
+      ]
+    };
+    elements.set("txSplitRowsContainer", splitContainer);
+
+    const result = transactionPayload();
+    assert.equal(result.splits.length, 2);
+    assert.equal(result.splits[0].CATEGID, null, "empty category becomes null");
+    assert.equal(result.splits[1].CATEGID, 5);
   } finally {
     state.accounts = prev.accounts;
     state.categories = prev.categories;
@@ -499,16 +560,35 @@ test("transactionPayload accepts valid splits and clears parent category", async
 
 // ─── Batch size limit ──────────────────────────────────────────────────────────
 
-test("assertBatchFits rejects requests exceeding the configured limit", async () => {
-  // We test indirectly via the module's internal constant.
-  // The BATCH_MAX_REQUESTS is 512, so we verify the error message for >512 requests.
-  // We can't call assertBatchFits directly (not exported), but we can verify
-  // that the error message mentions the limit.
-  // Instead, let's just verify the constant exists in the module source.
-  const fs = require("fs");
-  const src = fs.readFileSync(require("path").resolve(__dirname, "../../PocketBaseWebApp/src/transactions.mjs"), "utf8");
-  assert.match(src, /BATCH_MAX_REQUESTS\s*=\s*512/);
-  assert.match(src, /Too many operations for a single batch/);
+test("assertBatchFits rejects requests exceeding the deployment limit", async () => {
+  const { state } = await import(modulePath("core"));
+  const { assertBatchFits } = await import(modulePath("batch"));
+  const prevLimit = state.batchMaxRequests;
+  try {
+    state.batchMaxRequests = 10;
+    const small = Array.from({ length: 10 }, (_, i) => ({ method: "POST", url: `/api/collections/X/records`, body: { i } }));
+    // Exactly at limit — should not throw
+    assertBatchFits(small);
+    // One over limit — should throw
+    const tooMany = [...small, { method: "POST", url: "/api/collections/X/records", body: {} }];
+    assert.throws(() => assertBatchFits(tooMany), /Too many operations for a single batch \(11\/10\)/);
+  } finally {
+    state.batchMaxRequests = prevLimit;
+  }
+});
+
+test("assertBatchFits skips validation when limit is not yet fetched", async () => {
+  const { state } = await import(modulePath("core"));
+  const { assertBatchFits } = await import(modulePath("batch"));
+  const prevLimit = state.batchMaxRequests;
+  try {
+    state.batchMaxRequests = 0; // not set (only known during superuser setup)
+    const many = Array.from({ length: 1000 }, () => ({ method: "POST", url: "/x", body: {} }));
+    // Should NOT throw when limit is unknown
+    assertBatchFits(many);
+  } finally {
+    state.batchMaxRequests = prevLimit;
+  }
 });
 
 // ─── Duplicate clears split record IDs ─────────────────────────────────────────
@@ -591,16 +671,165 @@ test("populateTxSplitRows without clearIds preserves record ids", async t => {
 
 // ─── Split concurrency check ────────────────────────────────────────────────────
 
-test("checkSplitsUnchanged detects count mismatch", async t => {
+test("checkSplitsUnchanged detects stale splits via mock fetch", async () => {
   const { state } = await import(modulePath("core"));
-  // We test the function indirectly by importing it. But it's not exported.
-  // Instead, verify the source contains the check logic.
-  const fs = require("fs");
-  const src = fs.readFileSync(require("path").resolve(__dirname, "../../PocketBaseWebApp/src/transactions.mjs"), "utf8");
-  assert.match(src, /checkSplitsUnchanged/);
-  assert.match(src, /splits changed on the server \(count differs\)/);
-  assert.match(src, /splits changed on the server \(new split added\)/);
-  assert.match(src, /splits changed on the server \(values differ\)/);
+  const { checkSplitsUnchanged } = await import(modulePath("transactions"));
+  const prevMap = state.splitTransactions;
+  const prevBase = state.base;
+  const prevToken = state.token;
+  const prevFetch = globalThis.fetch;
+  try {
+    state.base = "http://localhost:8090";
+    state.token = "test-token";
+    // Simulate loaded state: one split
+    state.splitTransactions = new Map([["42", [
+      { id: "rec1", CATEGID: 5, SPLITTRANSAMOUNT: 60, NOTES: "Food" }
+    ]]]);
+    // Server returns a different count (simulating another device added a split)
+    globalThis.fetch = async () => json({
+      items: [
+        { id: "rec1", CATEGID: 5, SPLITTRANSAMOUNT: 60, NOTES: "Food" },
+        { id: "rec2", CATEGID: 6, SPLITTRANSAMOUNT: 40, NOTES: "New" }
+      ],
+      totalItems: 2,
+      totalPages: 1
+    });
+    await assert.rejects(checkSplitsUnchanged(42), /count differs/);
+  } finally {
+    state.splitTransactions = prevMap;
+    state.base = prevBase;
+    state.token = prevToken;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("checkSplitsUnchanged passes when splits are unchanged", async () => {
+  const { state } = await import(modulePath("core"));
+  const { checkSplitsUnchanged } = await import(modulePath("transactions"));
+  const prevMap = state.splitTransactions;
+  const prevBase = state.base;
+  const prevToken = state.token;
+  const prevFetch = globalThis.fetch;
+  try {
+    state.base = "http://localhost:8090";
+    state.token = "test-token";
+    state.splitTransactions = new Map([["42", [
+      { id: "rec1", CATEGID: 5, SPLITTRANSAMOUNT: 60, NOTES: "Food" }
+    ]]]);
+    globalThis.fetch = async () => json({
+      items: [{ id: "rec1", CATEGID: 5, SPLITTRANSAMOUNT: 60, NOTES: "Food" }],
+      totalItems: 1,
+      totalPages: 1
+    });
+    // Should resolve without error
+    await checkSplitsUnchanged(42);
+  } finally {
+    state.splitTransactions = prevMap;
+    state.base = prevBase;
+    state.token = prevToken;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("checkSplitsUnchanged distinguishes null CATEGID from 0", async () => {
+  const { state } = await import(modulePath("core"));
+  const { checkSplitsUnchanged } = await import(modulePath("transactions"));
+  const prevMap = state.splitTransactions;
+  const prevBase = state.base;
+  const prevToken = state.token;
+  const prevFetch = globalThis.fetch;
+  try {
+    state.base = "http://localhost:8090";
+    state.token = "test-token";
+    // Loaded state has CATEGID: null (no category)
+    state.splitTransactions = new Map([["42", [
+      { id: "rec1", CATEGID: null, SPLITTRANSAMOUNT: 60, NOTES: "Food" }
+    ]]]);
+    // Server returns CATEGID: 0 (different representation)
+    globalThis.fetch = async () => json({
+      items: [{ id: "rec1", CATEGID: 0, SPLITTRANSAMOUNT: 60, NOTES: "Food" }],
+      totalItems: 1,
+      totalPages: 1
+    });
+    // Should detect the difference: null !== 0
+    await assert.rejects(checkSplitsUnchanged(42), /values differ/);
+  } finally {
+    state.splitTransactions = prevMap;
+    state.base = prevBase;
+    state.token = prevToken;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("checkSplitsUnchanged treats null and undefined CATEGID as equivalent", async () => {
+  const { state } = await import(modulePath("core"));
+  const { checkSplitsUnchanged } = await import(modulePath("transactions"));
+  const prevMap = state.splitTransactions;
+  const prevBase = state.base;
+  const prevToken = state.token;
+  const prevFetch = globalThis.fetch;
+  try {
+    state.base = "http://localhost:8090";
+    state.token = "test-token";
+    // Loaded state has CATEGID: null
+    state.splitTransactions = new Map([["42", [
+      { id: "rec1", CATEGID: null, SPLITTRANSAMOUNT: 60, NOTES: "Food" }
+    ]]]);
+    // Server returns CATEGID: undefined (missing field)
+    globalThis.fetch = async () => json({
+      items: [{ id: "rec1", SPLITTRANSAMOUNT: 60, NOTES: "Food" }],
+      totalItems: 1,
+      totalPages: 1
+    });
+    // Should pass: null and undefined are both "no category"
+    await checkSplitsUnchanged(42);
+  } finally {
+    state.splitTransactions = prevMap;
+    state.base = prevBase;
+    state.token = prevToken;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test("resetBatchLimit resets batchMaxRequests to 0", async () => {
+  const { state } = await import(modulePath("core"));
+  const { resetBatchLimit } = await import(modulePath("batch"));
+  const prev = state.batchMaxRequests;
+  try {
+    state.batchMaxRequests = 512;
+    resetBatchLimit();
+    assert.equal(state.batchMaxRequests, 0);
+  } finally {
+    state.batchMaxRequests = prev;
+  }
+});
+
+test("collectTxSplitData rejects non-numeric category value (prevents NaN)", async t => {
+  const { collectTxSplitData } = await import(modulePath("transactions"));
+  const previousDocument = globalThis.document;
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      const el = { value: "", checked: false, disabled: false, textContent: "", innerHTML: "", options: [], classList: { toggle() {}, add() {}, remove() {} }, addEventListener() {} };
+      elements.set(id, el);
+    }
+    return elements.get(id);
+  };
+  // Row with a non-integer category value like "abc"
+  const badRow = { dataset: {}, querySelector: sel => {
+    if (sel === ".split-amount") return { value: "50" };
+    if (sel === ".split-category") return { value: "abc" };
+    if (sel === ".split-notes") return { value: "" };
+    return null;
+  }};
+  elements.set("txSplitRowsContainer", { querySelectorAll: () => [badRow] });
+  globalThis.document = { getElementById: element, querySelectorAll: () => [] };
+  try {
+    assert.throws(() => collectTxSplitData(), /valid integer ID or empty/);
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
 });
 
 // ─── Batch error handling ──────────────────────────────────────────────────────
@@ -613,13 +842,16 @@ test("batch API unavailability produces a clear error message", async t => {
   });
 });
 
-// ─── Split section hidden for transfers ─────────────────────────────────────────
+// ─── Split section visible for all transaction types ────────────────────────────
 
-test("updateTransferFields does NOT hide split section for Transfer type", async t => {
+test("split section is visible for all transaction types (no hiding logic)", async () => {
+  // Verify that the HTML has the split section without any hidden class initially
   const fs = require("fs");
-  const src = fs.readFileSync(require("path").resolve(__dirname, "../../PocketBaseWebApp/src/transactions.mjs"), "utf8");
-  // The split section should remain visible for all transaction types
-  assert.doesNotMatch(src, /splitSection.*classList\.toggle\("hidden",transfer\)/);
+  const html = fs.readFileSync(require("path").resolve(__dirname, "../../PocketBaseWebApp/index.html"), "utf8");
+  const match = html.match(/id="txSplitSection"[^>]*/);
+  assert.ok(match, "txSplitSection element exists");
+  // The div should not have a 'hidden' class by default
+  assert.doesNotMatch(match[0], /class="[^"]*hidden/);
 });
 
 // ─── collectTxSplitData edge cases ──────────────────────────────────────────────
@@ -662,7 +894,7 @@ test("collectTxSplitData skips completely blank rows", async t => {
   }
 });
 
-test("collectTxSplitData rejects row with amount but no category", async t => {
+test("collectTxSplitData accepts row with amount but no category (MMEX nullable CATEGID)", async t => {
   const { state } = await import(modulePath("core"));
   const { collectTxSplitData } = await import(modulePath("transactions"));
   const previousDocument = globalThis.document;
@@ -674,16 +906,19 @@ test("collectTxSplitData rejects row with amount but no category", async t => {
     }
     return elements.get(id);
   };
-  const incompleteRow = { dataset: {}, querySelector: sel => {
+  const amountOnlyRow = { dataset: {}, querySelector: sel => {
     if (sel === ".split-amount") return { value: "50" };
     if (sel === ".split-category") return { value: "" };
     if (sel === ".split-notes") return { value: "" };
     return null;
   }};
-  elements.set("txSplitRowsContainer", { querySelectorAll: () => [incompleteRow] });
+  elements.set("txSplitRowsContainer", { querySelectorAll: () => [amountOnlyRow] });
   globalThis.document = { getElementById: element, querySelectorAll: () => [] };
   try {
-    assert.throws(() => collectTxSplitData(), /Every split row needs a category/);
+    const result = collectTxSplitData();
+    assert.equal(result.length, 1);
+    assert.equal(result[0].CATEGID, null); // empty category value preserved as null
+    assert.equal(result[0]._rawAmount, "50");
   } finally {
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;

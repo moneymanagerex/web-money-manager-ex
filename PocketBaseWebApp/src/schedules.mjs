@@ -1,6 +1,6 @@
 import { state,$,setStatus,esc,newBusinessId,fmtDate,indexBy } from "./core.mjs";
-import { api } from "./api.mjs?v=20261205-netbase";
-import { runBatch } from "./batch.mjs?v=20261205-netbase";
+import { api,fetchRecords } from "./api.mjs?v=20261205-netbase";
+import { runBatch,assertBatchFits } from "./batch.mjs?v=20261205-netbase";
 import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
 import { splitDetailHtml } from "./transactions.mjs?v=20261205-netbase";
@@ -19,6 +19,7 @@ const STATUS_LABELS=new Map([["","Scheduled"],["R","Reconciled"],["V","Void (dis
 
 const SCHEDULE_COLLECTION="BILLSDEPOSITS_V1";
 const BUDGET_SPLIT_COLLECTION="BUDGETSPLITTRANSACTIONS_V1";
+
 
 let reloadWorkspace,pendingCreate=null,editingSchedule=null,splitRowCounter=0;
 const expandedSchedules=new Set();
@@ -107,14 +108,29 @@ function collectSplitData() {
   const rows=[];
   for(const row of container.querySelectorAll(".schedule-split-row")) {
     const amountValue=row.querySelector(".split-amount")?.value??"";
-    if(!amountValue.trim())
-      continue;
     const categoryValue=row.querySelector(".split-category")?.value??"";
+    const notes=row.querySelector(".split-notes")?.value??"";
+    // Skip completely blank rows (no amount, no category, no notes).
+    if(!amountValue.trim()&&!categoryValue&&!notes.trim()) continue;
+    // A row with a category but no amount is incomplete.
+    if(!amountValue.trim()&&categoryValue)
+      throw Error("Every split row needs an amount.");
+    // Notes without amount or category: treat as incomplete to avoid losing input.
+    if(!amountValue.trim()&&!categoryValue&&notes.trim())
+      throw Error("A split row with only notes is incomplete — add an amount and category or remove the row.");
+    // Validate that the amount can be stored without precision loss.
+    parseStoredNumber(amountValue);
+    // Empty category value → null (schema allows nullable CATEGID).
+    // Non-empty but non-numeric → reject (avoids NaN leaking to server).
+    const catId = categoryValue.trim()
+      ? (Number.isSafeInteger(Number(categoryValue)) ? Number(categoryValue) : (() => { throw Error("Split category must be a valid integer ID or empty."); })())
+      : null;
     rows.push({
       id:row.dataset.recordId||null,
-      CATEGID:categoryValue? Number(categoryValue):null,
+      CATEGID:catId,
       SPLITTRANSAMOUNT:parseStoredNumber(amountValue),
-      NOTES:row.querySelector(".split-notes")?.value??""
+      _rawAmount:amountValue.trim(),
+      NOTES:notes
     });
   }
   return rows;
@@ -376,9 +392,19 @@ function schedulePayload() {
   const splits=collectSplitData();
   let splitTotalDecimal=null;
   if(splits.length) {
-    if(splits.some(split => !split.CATEGID))
-      throw Error("Choose a category for every split row.");
-    splitTotalDecimal=sumDecimals(splits.map(split => split.SPLITTRANSAMOUNT));
+    // Parent category and splits are mutually exclusive.
+    if(category!==null)
+      throw Error("Remove the parent category before using split categories, or remove the splits.");
+    // MMEX v21 allows nullable CATEGID on splits; only reject non-zero IDs that don't exist.
+    for(const split of splits) {
+      if(split.CATEGID>0&&!state.categories.some(c => Number(c.CATEGID)===split.CATEGID))
+        throw Error(`Split references unknown category #${split.CATEGID}. Choose a valid category or leave it empty.`);
+      if(split.SPLITTRANSAMOUNT<=0)
+        throw Error("Every split amount must be greater than zero.");
+    }
+    // Use raw decimal strings for exact total comparison.
+    try { splitTotalDecimal=sumDecimals(splits.map(s => s._rawAmount)); }
+    catch { throw Error("The split total cannot be calculated accurately."); }
     const amountDecimal=decimal(String(amount));
     if(!sameAmount(splitTotalDecimal,amountDecimal))
       throw Error(`Split total (${formatDecimal(splitTotalDecimal)}) does not match the schedule amount (${formatDecimal(amountDecimal)}).`);
@@ -437,6 +463,34 @@ function checkScheduleEditable(schedule) {
     throw Error("Schedule record id is missing; refresh the data.");
 }
 
+// Concurrency check for schedule splits: fetches current split records from the
+// server and compares them against what was loaded when the workspace was fetched.
+async function checkSplitsUnchanged(bdid) {
+  const key=Number(bdid);
+  if(!Number.isSafeInteger(key)||key<=0) return;
+  // Optimistic concurrency check: fetches current server state and compares
+  // against what was loaded when the workspace was fetched. This is NOT a strict
+  // lock — another client may write between this check and the batch commit.
+  // It catches most stale-edit conflicts in practice.
+  const serverSplits=await fetchRecords(BUDGET_SPLIT_COLLECTION,"",""+`TRANSID = ${key}`);
+  const loadedSplits=state.budgetSplits?.get(String(bdid))??[];
+  const serverMap=new Map(serverSplits.map(s => [s.id,s]));
+  const loadedMap=new Map(loadedSplits.map(s => [s.id,s]));
+  if(serverMap.size!==loadedMap.size)
+    throw Error(`Schedule ${bdid} splits changed on the server (count differs). Refresh and retry.`);
+  for(const [id,server] of serverMap) {
+    const loaded=loadedMap.get(id);
+    if(!loaded)
+      throw Error(`Schedule ${bdid} splits changed on the server (new split added). Refresh and retry.`);
+    // Normalize CATEGID: treat null and undefined as equivalent; distinguish from 0.
+    const normCat = v => v == null ? null : Number(v);
+    if(normCat(server.CATEGID)!==normCat(loaded.CATEGID)||
+       Number(server.SPLITTRANSAMOUNT??0)!==Number(loaded.SPLITTRANSAMOUNT??0)||
+       String(server.NOTES??"")!==String(loaded.NOTES??""))
+      throw Error(`Schedule ${bdid} splits changed on the server (values differ). Refresh and retry.`);
+  }
+}
+
 async function reloadAfterMutation(message,statusId="scheduleFormStatus") {
   try {
     await reloadWorkspace();
@@ -483,14 +537,22 @@ async function handleScheduleSubmit(event) {
       const selected=editingSchedule;
       checkScheduleEditable(selected);
       const changes=changedScheduleFields(payload,selected);
+      const originalSplits=getBudgetSplits(selected.BDID);
+      const splitReqs=splitRequests(originalSplits,splits,selected.BDID);
+      // Only run concurrency check when split records are actually being modified.
+      if(splitReqs.length)
+        await checkSplitsUnchanged(selected.BDID);
       const requests=[];
-      if(Object.keys(changes).length)
-        requests.push({ method:"PATCH",url:recordPath(SCHEDULE_COLLECTION,selected.id),body:changes });
-      requests.push(...splitRequests(getBudgetSplits(selected.BDID),splits,selected.BDID));
+      // Always PATCH parent when splits change so PocketBase autodate `updated` fires.
+      const hasFieldChanges=Object.keys(changes).length>0;
+      if(hasFieldChanges||splitReqs.length)
+        requests.push({ method:"PATCH",url:recordPath(SCHEDULE_COLLECTION,selected.id),body:{ ...changes } });
+      requests.push(...splitReqs);
       if(!requests.length) {
         setStatus(statusId,"No changes to save.","ok");
         return;
       }
+      assertBatchFits(requests);
       try {
         await runBatch(requests);
       }
@@ -520,6 +582,7 @@ async function handleScheduleSubmit(event) {
         body: { SPLITTRANSID:newBusinessId(),TRANSID:bdid,CATEGID:split.CATEGID,SPLITTRANSAMOUNT:split.SPLITTRANSAMOUNT,NOTES:split.NOTES }
       });
 
+    assertBatchFits(requests);
     try {
       await runBatch(requests);
     }
@@ -822,4 +885,4 @@ export function initSchedules(reload) {
   });
 }
 
-export { loadSchedules,renderSchedules,filterSchedules,showNewForm,showEditForm,resetScheduleForm,splitRequests };
+export { loadSchedules,renderSchedules,filterSchedules,showNewForm,showEditForm,resetScheduleForm,splitRequests,collectSplitData,schedulePayload,checkSplitsUnchanged };

@@ -1,6 +1,7 @@
 import { state,$,INSTANCE_KEY,showScreen,setView,setStatus,clearWorkspace } from "./core.mjs";
 import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261205-netbase";
 import { api,normalizeUrl } from "./api.mjs?v=20261205-netbase";
+import { resetBatchLimit } from "./batch.mjs?v=20261205-netbase";
 import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261205-netbase";
 import { requireCompatibleSchema } from "./schema.mjs?v=20261205-netbase";
 import { resetCurrencyForm } from "./currencies.mjs?v=20261205-netbase";
@@ -26,6 +27,7 @@ async function chooseInstance(value) {
     clearTimeout(timeoutId);
   }
   state.base=base;
+  resetBatchLimit(); // Different instance may have a different batch limit.
   clearSplitExpansion();
   localStorage.setItem(INSTANCE_KEY,base);
   $("instanceUrl").value=base;
@@ -81,6 +83,7 @@ async function signIn() {
   setView("dashboard");
   setActiveBase(state.base);
   startBackgroundHealthCheck(state.base);
+  resetBatchLimit(); // Reset on each login — limit is only known during superuser setup.
   try {
     await loadWorkspace();
   }
@@ -108,6 +111,7 @@ function logout(showLogin=true) {
   state.token="";
   state.user=null;
   incrementSessionToken();
+  resetBatchLimit();
   resetConnectionState();
   clearWorkspace();
   resetTransactionForm();

@@ -1,13 +1,10 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
 import { api,fetchRecords } from "./api.mjs?v=20261205-netbase";
-import { runBatch } from "./batch.mjs?v=20261205-netbase";
+import { runBatch,assertBatchFits } from "./batch.mjs?v=20261205-netbase";
 import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
 import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
 
-// Batch size limit — must be <= PocketBase's configured batch.maxRequests.
-// The default PocketBase limit is 512; deployments may lower it.
-const BATCH_MAX_REQUESTS=512;
 
 function toBase(value,currency) {
   if(!Number.isFinite(value)||!currency)
@@ -110,16 +107,22 @@ function collectTxSplitData() {
     const notes=row.querySelector(".split-notes")?.value??"";
     // Skip completely blank rows (no amount, no category, no notes)
     if(!amountValue.trim()&&!categoryValue&&!notes.trim()) continue;
-    // A row with an amount but no category or vice versa is incomplete
+    // A row with a category but no amount is incomplete
     if(!amountValue.trim()&&categoryValue)
       throw Error("Every split row needs an amount.");
-    if(amountValue.trim()&&!categoryValue)
-      throw Error("Every split row needs a category.");
+    // Notes without amount or category: treat as incomplete to avoid losing input.
+    if(!amountValue.trim()&&!categoryValue&&notes.trim())
+      throw Error("A split row with only notes is incomplete — add an amount and category or remove the row.");
     // Preserve raw decimal string for exact arithmetic; validate precision here.
     parseStoredNumber(amountValue); // throws if precision loss
+    // Empty category value → null (schema allows nullable CATEGID).
+    // Non-empty but non-numeric → reject (avoids NaN leaking to server).
+    const catId = categoryValue.trim()
+      ? (Number.isSafeInteger(Number(categoryValue)) ? Number(categoryValue) : (() => { throw Error("Split category must be a valid integer ID or empty."); })())
+      : null;
     rows.push({
       id:row.dataset.recordId||null,
-      CATEGID:Number(categoryValue),
+      CATEGID:catId,
       SPLITTRANSAMOUNT:parseStoredNumber(amountValue),
       _rawAmount:amountValue.trim(),
       NOTES:notes
@@ -418,8 +421,9 @@ function transactionPayload() {
     if(category!==null)
       throw Error("Remove the parent category before using split categories, or remove the splits.");
     for(const split of splits) {
-      if(!state.categories.some(c => Number(c.CATEGID)===split.CATEGID))
-        throw Error("Every split must use an existing category.");
+      // MMEX v21 allows nullable CATEGID on splits; only reject non-zero IDs that don't exist.
+      if(split.CATEGID>0&&!state.categories.some(c => Number(c.CATEGID)===split.CATEGID))
+        throw Error(`Split references unknown category #${split.CATEGID}. Choose a valid category or leave it empty.`);
       if(split.SPLITTRANSAMOUNT<=0)
         throw Error("Every split amount must be greater than zero.");
     }
@@ -462,6 +466,10 @@ async function checkEditable(t) {
 async function checkSplitsUnchanged(transId) {
   const key=Number(transId);
   if(!Number.isSafeInteger(key)||key<=0) return; // no valid ID, skip check
+  // Optimistic concurrency check: fetches current server state and compares
+  // against what was loaded when the workspace was fetched. This is NOT a strict
+  // lock — another client may write between this check and the batch commit.
+  // It catches most stale-edit conflicts in practice.
   const serverSplits=await fetchRecords(SPLIT_COLLECTION,"",""+`TRANSID = ${key}`);
   const loadedSplits=state.splitTransactions?.get(String(transId))??[];
   // Compare by set of record ids and their field values.
@@ -473,17 +481,16 @@ async function checkSplitsUnchanged(transId) {
     const loaded=loadedMap.get(id);
     if(!loaded)
       throw Error(`Transaction ${transId} splits changed on the server (new split added). Refresh and retry.`);
-    if(Number(server.CATEGID??0)!==Number(loaded.CATEGID??0)||
+    // Normalize CATEGID: treat null and undefined as equivalent; distinguish from 0.
+    const normCat = v => v == null ? null : Number(v);
+    if(normCat(server.CATEGID)!==normCat(loaded.CATEGID)||
        Number(server.SPLITTRANSAMOUNT??0)!==Number(loaded.SPLITTRANSAMOUNT??0)||
        String(server.NOTES??"")!==String(loaded.NOTES??""))
       throw Error(`Transaction ${transId} splits changed on the server (values differ). Refresh and retry.`);
   }
 }
 
-function assertBatchFits(requests) {
-  if(requests.length>BATCH_MAX_REQUESTS)
-    throw Error(`Too many operations for a single batch (${requests.length}/${BATCH_MAX_REQUESTS}). Reduce the number of splits or contact your administrator to increase batch.maxRequests in PocketBase.`);
-}
+
 async function reloadAfterMutation(message,statusId="createTxStatus") {
   try {
     await reloadWorkspace();
@@ -576,20 +583,27 @@ export function initTransactions(reload) {
       const { payload,splits }=transactionPayload(),selected=state.selected;
       if(selected) {
         await checkEditable(selected);
-        // Concurrency check: ensure splits haven't changed on the server.
-        await checkSplitsUnchanged(selected.TRANSID);
         const changes=changedFields(payload,selected);
         const originalSplits=(state.splitTransactions?.get(String(selected.TRANSID))??[]).map(s => ({ id:s.id,CATEGID:s.CATEGID,SPLITTRANSAMOUNT:s.SPLITTRANSAMOUNT,NOTES:s.NOTES }));
         const splitReqs=txSplitRequests(originalSplits,splits,Number(selected.TRANSID));
-        // Build batch: patch transaction + split CRUD
+        // Only run concurrency check when split records are actually being modified.
+        if(splitReqs.length)
+          await checkSplitsUnchanged(selected.TRANSID);
+        // Build batch: patch transaction + split CRUD.
+        // Always include LASTUPDATEDTIME on the parent when splits change, even if
+        // no other fields changed — this ensures sync cursors see the modification.
         const requests=[];
-        if(Object.keys(changes).length)
+        const hasFieldChanges=Object.keys(changes).length>0;
+        if(hasFieldChanges||splitReqs.length)
           requests.push({ method:"PATCH",url:`/api/collections/CHECKINGACCOUNT_V1/records/${selected.id}`,body:{ ...changes,LASTUPDATEDTIME: timestamp() } });
         requests.push(...splitReqs);
+        if(!requests.length) {
+          setStatus("txFormStatus","No changes to save.","ok");
+          return;
+        }
         assertBatchFits(requests);
         try {
-          if(requests.length)
-            await runBatch(requests);
+          await runBatch(requests);
         }
         catch(err) {
           if(err.uncertain)
@@ -649,4 +663,4 @@ export function initTransactions(reload) {
     }
   });
 }
-export { renderTransactions,populateNewTx,resetTransactionForm,filterTransactions,filteredNetBase,transactionPayload,changedFields,defaultCategoryForPayee,splitDetailHtml,toggleSplitRow,clearSplitExpansion,txSplitRequests,collectTxSplitData,addTxSplitRow,resetTxSplitRows,populateTxSplitRows,updateTxSplitTotal };
+export { renderTransactions,populateNewTx,resetTransactionForm,filterTransactions,filteredNetBase,transactionPayload,changedFields,defaultCategoryForPayee,splitDetailHtml,toggleSplitRow,clearSplitExpansion,txSplitRequests,collectTxSplitData,addTxSplitRow,resetTxSplitRows,populateTxSplitRows,updateTxSplitTotal,checkSplitsUnchanged };
