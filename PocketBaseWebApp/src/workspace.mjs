@@ -4,7 +4,7 @@ import { initAccounts,renderAccounts,populateAccountCurrencies } from "./account
 import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261205-netbase";
 import { initPayees,renderReferenceData } from "./payees.mjs?v=20261205-netbase";
 import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261205-netbase";
-import { accountBalance,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261205-netbase";
+import { accountBalance,decimalToNumber,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261205-netbase";
 import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261205-netbase";
 import { renderAssets,initAssets } from "./assets.mjs?v=20261205-netbase";
 import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
@@ -94,7 +94,7 @@ async function loadWorkspace() {
     const currency=accountCurrencies.get(String(account.CURRENCYID));
     let raw;
     try {
-      raw=Number(formatDecimal(accountBalance(account,transactions),currency));
+      raw=decimalToNumber(accountBalance(account,transactions));
     }
     catch {
       cashExcluded++;

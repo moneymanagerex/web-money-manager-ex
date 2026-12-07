@@ -112,4 +112,19 @@ function accountBalance(account,transactions,today=localToday()) {
   }
   return total;
 }
-export { accountBalance,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,localToday,parseStoredNumber,sumDecimals };
+function decimalToNumber(value) {
+  const { units,scale }=value;
+  if(scale===0)
+    return Number(units);
+  const sign=units<0n? "-":"";
+  const abs=units<0n? -units:units;
+  const digits=abs.toString().padStart(scale+1,"0");
+  const whole=digits.slice(0,-scale)||"0";
+  const frac=digits.slice(-scale).replace(/0+$/,"");
+  const str=sign+whole+(frac? "."+frac:"");
+  const num=Number(str);
+  if(!Number.isFinite(num))
+    throw Error("Monetary value exceeds numeric precision");
+  return num;
+}
+export { accountBalance,decimal,decimalToNumber,formatDecimal,formatTransactionAmount,transactionAmountParts,localToday,parseStoredNumber,sumDecimals };

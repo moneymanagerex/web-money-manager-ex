@@ -1,6 +1,6 @@
 import { state,$,esc,setStatus,fmtDate,newBusinessId,indexBy } from "./core.mjs";
 import { api } from "./api.mjs?v=20261205-netbase";
-import { accountBalance,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261205-netbase";
+import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261205-netbase";
 import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
 import { baseCurrencyId } from "./currencies.mjs?v=20261205-netbase";
 function toBase(value,currency) {
@@ -31,7 +31,7 @@ function renderAccounts() {
     let bal;
     try { bal=accountBalance(a,state.transactions); }
     catch { continue; }
-    const raw=Number(formatDecimal(bal,c));
+    const raw=decimalToNumber(bal);
     const converted=toBase(raw,c);
     if(Number.isFinite(converted)) baseTotal+=converted;
   }
