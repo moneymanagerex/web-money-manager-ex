@@ -38,3 +38,13 @@ Related repository: `database` (checkout as `../database`) — canonical MMEX v2
 ## Gotchas
 - GitHub Pages deploys from the repo root (`/`), not `docs/`, and serves only `PocketBaseWebApp/` plus the root redirect page — never the PHP `WebApp/`. `docs/` holds deployment guides and `PocketBaseInvestments.md` only.
 - `docs/CNAME` still exists alongside the root CNAME — a stale duplicate from the move. Flag it; do not silently delete tracked files.
+
+## Git approval
+
+- Agents may edit files, run tests, and review diffs autonomously.
+- Before committing, summarize changes, test results, and `git status`, then **ask for explicit approval**.
+- Commit only approved changes. Never include unrelated user changes.
+- **Push requires separate explicit approval**, unless the user explicitly requested both commit and push.
+- Never amend, force-push, reset, or discard user changes without explicit authorization.
+
+Default workflow: **Implement → Test → Review → Ask → Commit → Ask → Push.**
