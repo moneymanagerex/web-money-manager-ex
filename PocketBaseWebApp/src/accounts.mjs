@@ -1,8 +1,8 @@
 import { state,$,esc,setStatus,fmtDate,newBusinessId,indexBy } from "./core.mjs";
-import { api } from "./api.mjs?v=20261205-netbase";
-import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261205-netbase";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261205-netbase";
+import { api } from "./api.mjs?v=20261206-convrate";
+import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261206-convrate";
+import { renderMiniOverview } from "./summary.mjs?v=20261206-convrate";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261206-convrate";
 
 let reloadWorkspace;
 function renderAccounts() {

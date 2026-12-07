@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261205-netbase";
+import { api } from "./api.mjs?v=20261206-convrate";
 
 export async function loadDefaultData() {
   const response = await fetch("defaults.json");

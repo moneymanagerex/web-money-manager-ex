@@ -1,10 +1,10 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261205-netbase";
-import { runBatch,assertBatchFits } from "./batch.mjs?v=20261205-netbase";
-import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261205-netbase";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261205-netbase";
-import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261205-netbase";
+import { api,fetchRecords } from "./api.mjs?v=20261206-convrate";
+import { runBatch,assertBatchFits } from "./batch.mjs?v=20261206-convrate";
+import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261206-convrate";
+import { renderMiniOverview } from "./summary.mjs?v=20261206-convrate";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261206-convrate";
+import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261206-convrate";
 
 const SPLIT_COLLECTION="SPLITTRANSACTIONS_V1";
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;

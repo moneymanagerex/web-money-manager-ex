@@ -1,5 +1,5 @@
 import { state } from "./core.mjs";
-import { api } from "./api.mjs?v=20261205-netbase";
+import { api } from "./api.mjs?v=20261206-convrate";
 
 // PocketBase runs every batch request in one database transaction: a failing
 // request rolls back the whole batch. Callers rely on that for atomic writes.

@@ -1,6 +1,6 @@
 import { state, $, esc, setStatus, newBusinessId } from "./core.mjs";
-import { api, fetchRecords } from "./api.mjs?v=20261205-netbase";
-import { renderMiniOverview } from "./summary.mjs?v=20261205-netbase";
+import { api, fetchRecords } from "./api.mjs?v=20261206-convrate";
+import { renderMiniOverview } from "./summary.mjs?v=20261206-convrate";
 
 let reloadWorkspace;
 
@@ -53,7 +53,7 @@ export function toBase(value,currency) {
   if(!baseId||Number(currency.CURRENCYID)===baseId)
     return value;
   const rate=Number(currency.BASECONVRATE??0);
-  return rate>0? value/rate:NaN;
+  return rate>0? value*rate:NaN;
 }
 
 export function canSetBaseCurrency(rows, existingIds = null) {
@@ -110,7 +110,7 @@ export function renderCurrencies() {
     const isBase = Number(currency.CURRENCYID) === baseId;
     const rate = Number(currency.BASECONVRATE);
     const rateLabel = isBase ? "—"
-      : rate > 0 && Number.isFinite(rate) ? `1 ${baseCurrency?.CURRENCY_SYMBOL ?? "base"} = ${rate} ${esc(currency.CURRENCY_SYMBOL)}`
+      : rate > 0 && Number.isFinite(rate) ? `1 ${esc(currency.CURRENCY_SYMBOL)} = ${rate} ${baseCurrency?.CURRENCY_SYMBOL ?? "base"}`
       : esc(currency.BASECONVRATE ?? "?");
     const prefixSuffix = [currency.PFX_SYMBOL, currency.SFX_SYMBOL].filter(Boolean).join(" … ") || "—";
     return `<tr>

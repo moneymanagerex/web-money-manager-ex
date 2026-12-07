@@ -1112,8 +1112,8 @@ test("transactions net excludes void, deleted and future-dated rows", async t =>
       { TRANSID: 6, TRANSCODE: "Withdrawal", STATUS: "", ACCOUNTID: 2, TRANSAMOUNT: 20, TRANSDATE: "2025-01-15", DELETEDTIME: "" }
     ];
     // Void (2), deleted (3) and future-dated (4) rows are excluded; transfers net to zero;
-    // the EUR withdrawal converts at BASECONVRATE 2 (-20 / 2 = -10 base).
-    assert.equal(filteredNetBase(transactions, accounts, currencies, "2025-06-01"), 90);
+    // the EUR withdrawal converts at BASECONVRATE 2 (1 EUR = 2 USD, so -20 * 2 = -40 base).
+    assert.equal(filteredNetBase(transactions, accounts, currencies, "2025-06-01"), 60);
     assert.equal(filteredNetBase([transactions[3]], accounts, currencies, "2025-06-01"), 0);
     // Rows whose account or currency is unknown cannot convert and stay excluded.
     assert.equal(filteredNetBase([{ ...transactions[0], ACCOUNTID: 99 }], accounts, currencies, "2025-06-01"), 0);

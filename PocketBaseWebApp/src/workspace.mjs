@@ -1,14 +1,14 @@
 import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261205-netbase";
-import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261205-netbase";
-import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261205-netbase";
-import { initPayees,renderReferenceData } from "./payees.mjs?v=20261205-netbase";
-import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261205-netbase";
-import { accountBalance,decimalToNumber,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261205-netbase";
-import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261205-netbase";
-import { renderAssets,initAssets } from "./assets.mjs?v=20261205-netbase";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261205-netbase";
-import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261205-netbase";
+import { fetchRecords } from "./api.mjs?v=20261206-convrate";
+import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261206-convrate";
+import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261206-convrate";
+import { initPayees,renderReferenceData } from "./payees.mjs?v=20261206-convrate";
+import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261206-convrate";
+import { accountBalance,decimalToNumber,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261206-convrate";
+import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261206-convrate";
+import { renderAssets,initAssets } from "./assets.mjs?v=20261206-convrate";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261206-convrate";
+import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261206-convrate";
 async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;

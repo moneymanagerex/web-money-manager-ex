@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PocketMMEX</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261205-netbase">
-<link rel="stylesheet" href="style.css?v=20261205-netbase">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261206-convrate">
+<link rel="stylesheet" href="style.css?v=20261206-convrate">
 </head>
 <body>
 <header class="brandline"><h1>PocketMMEX</h1><span class="muted">PocketBase</span></header>
@@ -183,7 +183,7 @@
     </div></fieldset>
     <fieldset class="form-group"><legend>Conversion</legend><div class="editgrid">
      <label>Scale <span class="required-mark">*</span><input id="currencyScale" type="number" min="1" step="1" value="100" required><small class="field-hint">Multiplier for stored amounts (e.g. 100 = cents)</small></label>
-     <label>Base rate <span class="required-mark">*</span><input id="currencyRate" type="number" min="0" step="any" value="1" required><small class="field-hint">How many units of this currency equal 1 base currency unit</small></label>
+     <label>Base rate <span class="required-mark">*</span><input id="currencyRate" type="number" min="0" step="any" value="1" required><small class="field-hint">How many base currency units equal 1 unit of this currency</small></label>
     </div></fieldset>
     <div class="row"><button id="saveCurrencyButton" type="submit">Create currency</button><button id="cancelCurrencyEdit" type="button" class="hidden">Cancel edit</button></div>
    </form>
@@ -196,5 +196,5 @@
   </div>
  </div>
 </main>
-<script type="module" src="src/app.mjs?v=20261205-netbase"></script>
+<script type="module" src="src/app.mjs?v=20261206-convrate"></script>
 </body></html>
