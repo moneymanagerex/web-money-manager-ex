@@ -130,6 +130,15 @@ function logout(showLogin=true) {
   }
 }
 $("logout").addEventListener("click",()=>logout(true));
+$("copyInstanceUrl").addEventListener("click",async()=>{
+  if(!state.base) return;
+  try {
+    await navigator.clipboard.writeText(state.base);
+    const btn=$("copyInstanceUrl");
+    btn.textContent="Copied";
+    setTimeout(()=>{btn.textContent="Copy URL"},1500);
+  } catch(_) {}
+});
 function showCheckingFeedback() {
   $("connectionStatus").textContent="Checking…";
   $("connectionStatus").className="hint status muted";

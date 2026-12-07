@@ -87,6 +87,7 @@ export function baseCurrencyText() {
 
 export function renderCurrencies() {
   const query = $("currencySearch").value.trim().toLowerCase();
+  const typeFilter = $("currencyTypeFilter")?.value ?? "";
   const baseRows = state.baseCurrencyInfo ?? [];
   const baseId = baseCurrencyId(baseRows);
   const currencyIds = new Set(state.currencies.map(currency => Number(currency.CURRENCYID)));
@@ -94,23 +95,40 @@ export function renderCurrencies() {
   const baseCurrency=state.currencies.find(currency => Number(currency.CURRENCYID)===baseId);
   renderMiniOverview("currenciesMiniOverview",[
     { label:"Base currency",value:baseCurrency?.CURRENCYNAME??(baseId? `Missing ${baseId}`:"Not set") },
+    { label:"Total currencies",value:state.currencies.length },
     { label:"Fiat",value:state.currencies.filter(currency => currency.CURRENCY_TYPE==="Fiat").length },
     { label:"Crypto",value:state.currencies.filter(currency => currency.CURRENCY_TYPE==="Crypto").length }
   ]);
-  const rows = state.currencies.filter(currency =>
-    !query || [currency.CURRENCYNAME, currency.CURRENCY_SYMBOL, currency.CURRENCY_TYPE, currency.PFX_SYMBOL, currency.SFX_SYMBOL]
-      .some(value => String(value ?? "").toLowerCase().includes(query))
-  );
-  $("currenciesBody").innerHTML = rows.length ? rows.map(currency => `<tr>
-    <td>${esc(currency.CURRENCYID)}</td><td>${esc(currency.CURRENCYNAME)}${Number(currency.CURRENCYID) === baseId ? ' <span class="pill">Base</span>' : ""}</td>
-    <td>${esc(currency.CURRENCY_SYMBOL)}</td><td>${esc(currency.CURRENCY_TYPE)}</td>
-    <td>${esc(currency.PFX_SYMBOL)}</td><td>${esc(currency.SFX_SYMBOL)}</td>
-    <td>${esc(currency.SCALE)}</td><td>${esc(currency.BASECONVRATE)}</td>
+  const rows = state.currencies
+    .filter(currency =>
+      (!typeFilter || currency.CURRENCY_TYPE === typeFilter) &&
+      (!query || [currency.CURRENCYNAME, currency.CURRENCY_SYMBOL, currency.CURRENCY_TYPE, currency.PFX_SYMBOL, currency.SFX_SYMBOL, String(currency.CURRENCYID ?? "")]
+        .some(value => String(value ?? "").toLowerCase().includes(query)))
+    )
+    .sort((a, b) => String(a.CURRENCYNAME ?? "").localeCompare(String(b.CURRENCYNAME ?? "")));
+  $("currenciesBody").innerHTML = rows.length ? rows.map(currency => {
+    const isBase = Number(currency.CURRENCYID) === baseId;
+    const rate = Number(currency.BASECONVRATE);
+    const rateLabel = isBase ? "—"
+      : rate > 0 && Number.isFinite(rate) ? `1 ${baseCurrency?.CURRENCY_SYMBOL ?? "base"} = ${rate} ${esc(currency.CURRENCY_SYMBOL)}`
+      : esc(currency.BASECONVRATE ?? "?");
+    const prefixSuffix = [currency.PFX_SYMBOL, currency.SFX_SYMBOL].filter(Boolean).join(" … ") || "—";
+    return `<tr>
+    <td><strong>${esc(currency.CURRENCYNAME)}</strong>${isBase ? ' <span class="pill">Base</span>' : ""}</td>
+    <td>${esc(currency.CURRENCY_SYMBOL)}</td>
+    <td><span class="currency-type-label currency-type-${esc(currency.CURRENCY_TYPE)}">${esc(currency.CURRENCY_TYPE)}</span></td>
+    <td class="num">${rateLabel}</td>
+    <td class="col-secondary muted">${prefixSuffix}</td>
+    <td class="col-secondary muted">${esc(currency.SCALE)}</td>
+    <td class="col-secondary num">${esc(currency.CURRENCYID)}</td>
     <td><button type="button" class="editCurrency" data-id="${esc(currency.id)}">Edit</button>
     <button type="button" class="deleteCurrency" data-id="${esc(currency.id)}">Delete</button>${settable ? `
     <button type="button" class="setBaseCurrency" data-id="${esc(currency.id)}">Set base</button>` : ""}</td>
-  </tr>`).join("") : `<tr><td colspan="9" class="muted">No currencies match the search.</td></tr>`;
-  $("currenciesStatus").textContent = `${rows.length} shown / ${state.currencies.length} loaded`;
+  </tr>`; }).join("") : `<tr><td colspan="8" class="muted">No currencies match the search.</td></tr>`;
+  const filtered = rows.length !== state.currencies.length;
+  $("currenciesStatus").textContent = filtered
+    ? `${rows.length} of ${state.currencies.length} currencies`
+    : `${state.currencies.length} currencies`;
   const baseStatus = $("currencyBaseStatus");
   if (baseStatus) baseStatus.textContent = baseCurrencyText();
   document.querySelectorAll(".editCurrency").forEach(button => button.addEventListener("click", () => editCurrency(button.dataset.id)));
@@ -206,6 +224,8 @@ async function deleteCurrency(id) {
 export function initCurrencies(reload) {
   reloadWorkspace = reload;
   $("currencySearch").addEventListener("input", renderCurrencies);
+  const typeFilter=$("currencyTypeFilter");
+  if(typeFilter) typeFilter.addEventListener("change", renderCurrencies);
   $("cancelCurrencyEdit").addEventListener("click", resetCurrencyForm);
   $("currencyForm").addEventListener("submit", async event => {
     event.preventDefault();

@@ -58,7 +58,7 @@
 
 <main id="workspace" class="hidden">
  <header class="ws-header">
-  <div class="ws-identity"><strong id="userEmail"></strong><div id="connectedInstance" class="muted hint instance-chip"></div><button id="connectionRetry" type="button" class="hidden" title="Retry connection check">↻</button></div>
+  <div class="ws-identity"><strong id="userEmail"></strong><div id="connectedInstance" class="muted hint instance-chip"></div><button id="copyInstanceUrl" type="button" class="copy-url-btn" title="Copy instance URL">Copy URL</button><button id="connectionRetry" type="button" class="hidden" title="Retry connection check">↻</button></div>
   <div class="row"><span id="connectionStatus" class="hint muted">Unknown</span><button id="workspaceChangeInstance" type="button">Change instance</button><button id="logout" type="button">Log out</button></div>
  </header>
  <div class="ws-body">
@@ -161,33 +161,37 @@
  <section id="view-payees" class="view"><h2>Payees</h2><p class="muted hint">Manage payee details, default categories and active status in <code>PAYEE_V1</code>. Records are deactivated instead of deleted so existing transactions keep their reference.</p><div id="payeesMiniOverview" class="mini-overview" aria-label="Payee summary"></div><div class="filters"><label>Search payees<input id="payeeSearch" type="search" placeholder="Name, number, website, notes…"></label></div><details class="card form-panel" id="payeeFormPanel"><summary><h3 id="payeeFormTitle">New payee</h3></summary><form id="newPayeeForm"><input id="payeeRecordId" type="hidden"><div class="editgrid"><label>Name<input id="newPayeeName" required maxlength="255"></label><label>Number<input id="newPayeeNumber" maxlength="255"></label><label>Default category<select id="newPayeeCategory"><option value="">No default category</option></select></label><label>Website<input id="newPayeeWebsite" type="url"></label><label>Notes<input id="newPayeeNotes"></label><label class="checkbox"><input id="newPayeeActive" type="checkbox" checked> Active</label></div><div class="row"><button id="createPayeeButton" type="submit">Create payee</button><button id="cancelPayeeEdit" type="button" class="hidden">Cancel edit</button></div></form><p id="createPayeeStatus" class="hint status" aria-live="polite"></p></details><div class="list-head"><div id="payeesStatus" class="muted hint" aria-live="polite">Loading…</div><button type="button" data-refresh>Refresh data</button></div><div class="table-wrap"><table><thead><tr><th>Payee ID</th><th>Name</th><th>Default category</th><th>Number</th><th>Active</th><th>Website</th><th>Notes</th><th>Actions</th></tr></thead><tbody id="payeesBody"></tbody></table></div></section>
  <section id="view-currencies" class="view">
   <h2>Currencies</h2>
-  <p class="muted hint">Manage currency definitions and their stored base conversion rates. Rates are not updated automatically.</p>
+  <p class="muted hint">Currency definitions from your MMEX dataset. Base conversion rates are stored here but not updated automatically.</p>
   <div id="currenciesMiniOverview" class="mini-overview" aria-label="Currency summary"></div>
-  <label>Search currencies<input id="currencySearch" type="search" placeholder="Name, code, symbol or type"></label>
+  <div class="filters"><label>Search currencies<input id="currencySearch" type="search" placeholder="Name, code, symbol, or type…"></label><label>Type<select id="currencyTypeFilter"><option value="">All types</option><option>Fiat</option><option>Crypto</option></select></label></div>
   <details class="card form-panel" id="currencyFormPanel">
    <summary><h3 id="currencyFormTitle">New currency</h3></summary>
    <form id="currencyForm">
     <input id="currencyRecordId" type="hidden">
-    <div class="editgrid">
-     <label>Name<input id="currencyName" required maxlength="255"></label>
-     <label>Code<input id="currencyCode" required maxlength="255" placeholder="e.g. USD"></label>
+    <fieldset class="form-group"><legend>Basic information</legend><div class="editgrid">
+     <label>Name <span class="required-mark">*</span><input id="currencyName" required maxlength="255"></label>
+     <label>Code <span class="required-mark">*</span><input id="currencyCode" required maxlength="255" placeholder="e.g. USD"></label>
      <label>Type<select id="currencyType" required><option>Fiat</option><option>Crypto</option></select></label>
+    </div></fieldset>
+    <fieldset class="form-group"><legend>Display format</legend><p class="muted hint fieldset-note">Optional. Controls how amounts in this currency are displayed.</p><div class="editgrid">
      <label>Prefix symbol<input id="currencyPrefix"></label>
      <label>Suffix symbol<input id="currencySuffix"></label>
      <label>Decimal separator<input id="currencyDecimal" value="."></label>
      <label>Group separator<input id="currencyGroup" value=","></label>
-     <label>Unit name<input id="currencyUnit"></label>
-     <label>Fractional unit name<input id="currencyCent"></label>
-     <label>Scale<input id="currencyScale" type="number" min="1" step="1" value="100" required></label>
-     <label>Base conversion rate<input id="currencyRate" type="number" min="0" step="any" value="1" required></label>
-    </div>
+     <label>Unit name<input id="currencyUnit" placeholder="e.g. Dollar"></label>
+     <label>Fractional unit name<input id="currencyCent" placeholder="e.g. Cent"></label>
+    </div></fieldset>
+    <fieldset class="form-group"><legend>Conversion</legend><div class="editgrid">
+     <label>Scale <span class="required-mark">*</span><input id="currencyScale" type="number" min="1" step="1" value="100" required><small class="field-hint">Multiplier for stored amounts (e.g. 100 = cents)</small></label>
+     <label>Base rate <span class="required-mark">*</span><input id="currencyRate" type="number" min="0" step="any" value="1" required><small class="field-hint">How many units of this currency equal 1 base currency unit</small></label>
+    </div></fieldset>
     <div class="row"><button id="saveCurrencyButton" type="submit">Create currency</button><button id="cancelCurrencyEdit" type="button" class="hidden">Cancel edit</button></div>
    </form>
    <p id="currencyFormStatus" class="hint status" aria-live="polite"></p>
   </details>
   <div class="list-head"><div id="currenciesStatus" class="muted hint" aria-live="polite">Loading…</div><button type="button" data-refresh>Refresh data</button></div>
-  <p class="muted hint">Base currency: <strong id="currencyBaseStatus" aria-live="polite">—</strong>. When none is set, use <strong>Set base</strong>. Changing an existing base currency requires MMEX desktop, because it also resets conversion rates and deletes currency history.</p>
-  <div class="table-wrap"><table><thead><tr><th>Currency ID</th><th>Name</th><th>Code</th><th>Type</th><th>Prefix</th><th>Suffix</th><th>Scale</th><th>Base rate</th><th>Actions</th></tr></thead><tbody id="currenciesBody"></tbody></table></div>
+  <p class="muted hint currency-base-note">Base currency: <strong id="currencyBaseStatus" aria-live="polite">—</strong>. Changing the base currency requires MMEX desktop.</p>
+  <div class="table-wrap"><table><thead><tr><th>Name</th><th>Code</th><th>Type</th><th class="num">Base rate</th><th class="col-secondary">Prefix / Suffix</th><th class="col-secondary">Scale</th><th class="col-secondary">ID</th><th>Actions</th></tr></thead><tbody id="currenciesBody"></tbody></table></div>
  </section>
   </div>
  </div>

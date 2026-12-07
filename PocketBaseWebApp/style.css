@@ -74,8 +74,10 @@ p { margin-bottom: 12px; }
   box-shadow: var(--shadow);
 }
 .ws-identity { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 10px; }
-#userEmail { font-size: .95rem; }
-.instance-chip { max-width: min(60vw, 650px); overflow-wrap: anywhere; }
+#userEmail { font-size: .95rem; font-weight: 650; }
+.instance-chip { max-width: min(40vw, 380px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; }
+.copy-url-btn { min-height: 26px; padding: 2px 7px; border-color: transparent; background: transparent; color: var(--muted); font-size: .75rem; }
+.copy-url-btn:hover:not(:disabled) { border-color: var(--line); background: var(--surface-subtle); color: CanvasText; }
 #connectionRetry {
   background: transparent;
   border: 1px solid var(--line);
@@ -89,6 +91,8 @@ p { margin-bottom: 12px; }
 
 .toolbar, .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .toolbar .row { justify-content: flex-start; }
+.ws-header > .row { gap: 8px; }
+.ws-header > .row button { font-size: .82rem; padding: 5px 12px; }
 .ws-body { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 20px; }
 .ws-content { min-width: 0; }
 .ws-nav {
@@ -254,9 +258,31 @@ form { display: grid; max-width: 640px; gap: 14px; }
 .mini-stat strong { overflow-wrap: anywhere; font-size: 1.06rem; font-weight: 660; font-variant-numeric: tabular-nums; }
 .mini-stat[data-tone="attention"] strong { color: #a15c00; }
 .mini-note { grid-column: 1 / -1; padding: 8px 14px; background: var(--surface); color: var(--muted); font-size: .78rem; }
-#view-currencies > label { max-width: 440px; margin: 14px 0; }
 .editgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
 .editgrid label { min-width: 0; }
+
+/* Form fieldsets (grouped form sections) */
+.form-group { margin: 0; padding: 0; border: none; }
+.form-group legend { margin-bottom: 8px; color: CanvasText; font-size: .9rem; font-weight: 650; }
+.form-group + .form-group { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.fieldset-note { margin: -4px 0 10px; }
+.required-mark { color: var(--accent); font-weight: 700; }
+.field-hint { display: block; margin-top: 3px; color: var(--muted); font-size: .76rem; font-weight: 400; }
+
+/* Currency type labels */
+.currency-type-label { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: .74rem; font-weight: 620; white-space: nowrap; }
+.currency-type-Fiat { color: #3867b2; background: color-mix(in srgb, #3867b2 11%, var(--surface)); }
+.currency-type-Crypto { color: #a15c00; background: color-mix(in srgb, #d88a00 12%, var(--surface)); }
+@media (prefers-color-scheme: dark) {
+  .currency-type-Fiat { color: #8baeff; }
+  .currency-type-Crypto { color: #e0a94f; }
+}
+
+/* Secondary table columns — quieter visual weight */
+.col-secondary { color: var(--muted); font-size: .82rem; }
+
+/* Currency base note */
+.currency-base-note { margin-top: 6px; font-size: .82rem; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 
 .form-panel { padding: 0; overflow: hidden; }
@@ -350,6 +376,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .ws-header { align-items: flex-start; }
   .ws-header > .row { width: 100%; }
   .ws-header > .row button { flex: 1; }
+  .instance-chip { max-width: min(50vw, 200px); }
+  .col-secondary { display: none; }
   .card, #loginScreen, #instanceScreen, #adminScreen { padding: 15px; }
   .form-panel { padding: 0; }
   .form-panel summary { padding: 15px; }
@@ -367,6 +395,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .table-wrap { margin-right: -1px; }
   table { min-width: 700px; }
   #recentBody table { min-width: 650px; }
+  #view-currencies table { min-width: 480px; }
   th, td { padding: 10px; }
 }
 @media (max-width: 390px) {
