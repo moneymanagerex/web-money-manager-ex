@@ -23,6 +23,21 @@ function formatAssetValue(value,currency) {
     return String(value);
   }
 }
+function valueChangeHtml(asset,currency) {
+  const change=String(asset.VALUECHANGE??"").trim();
+  if(!change||change.toLowerCase()==="none")
+    return '<span class="muted">No change</span>';
+  const mode=String(asset.VALUECHANGEMODE??"").trim().toLowerCase();
+  const rate=Number(asset.VALUECHANGERATE);
+  if(!Number.isFinite(rate)||rate===0)
+    return `<span class="muted">${esc(change)}</span>`;
+  const sym=currency?.CURRENCY_SYMBOL||"";
+  const isUp=change.toLowerCase()==="appreciates";
+  const arrow=isUp? "↑":"↓";
+  const cls=isUp? "asset-change-up":"asset-change-down";
+  const label=mode==="linear"? `${arrow} ${sym}${Math.abs(rate).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}/yr`:`${arrow} ${Math.abs(rate)}%/yr`;
+  return `<span class="${cls}" title="${esc(change)} · ${esc(asset.VALUECHANGEMODE??"")}">${esc(label)}</span>`;
+}
 
 function assetActivity(asset,transactions,accounts,payees,categories,currencies) {
   const links=state.transactionLinks.filter(link=>String(link.LINKTYPE).toLowerCase()==="asset"&&String(link.LINKRECORDID)===String(asset.ASSETID));
@@ -94,7 +109,7 @@ function renderAssets() {
     const orphan=!account;
     const origin=orphan? '<span class="position-origin orphan-badge">Orphan</span>':"";
     const accountRef=account? `<div class="asset-account-ref"><span class="muted">${esc(account.ACCOUNTNAME)}</span><button type="button" class="investment-account-link" data-account-id="${esc(account.ACCOUNTID)}">Cash activity</button></div>`:"";
-    return `<tr><td><strong>${esc(asset.ASSETNAME)}</strong>${origin}${accountRef}</td><td>${esc(asset.ASSETTYPE)}</td><td>${esc(asset.ASSETSTATUS)}</td><td>${esc(fmtDate(asset.STARTDATE))}</td><td>${esc(currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"—")}</td><td class="num amount-cell">${esc(formatAssetValue(asset.VALUE,currency))}</td><td>${esc(asset.VALUECHANGE)} · ${esc(asset.VALUECHANGEMODE)} · ${esc(asset.VALUECHANGERATE)}</td><td>${esc(asset.NOTES)}</td><td>${assetActivity(asset,transactions,accounts,payees,categories,currencies)}</td></tr>`;
+    return `<tr><td><strong>${esc(asset.ASSETNAME)}</strong>${origin}${accountRef}</td><td>${esc(asset.ASSETTYPE)}</td><td>${esc(asset.ASSETSTATUS)}</td><td>${esc(fmtDate(asset.STARTDATE))}</td><td>${esc(currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"—")}</td><td class="num amount-cell">${esc(formatAssetValue(asset.VALUE,currency))}</td><td>${valueChangeHtml(asset,currency)}</td><td>${esc(asset.NOTES)}</td><td>${assetActivity(asset,transactions,accounts,payees,categories,currencies)}</td></tr>`;
   }).join(""):`<tr><td colspan="9" class="muted">${esc(emptyMessage)}</td></tr>`;
   const status=$("assetsStatus");
   if(status)
