@@ -57,12 +57,16 @@ function populateAccountCurrencies() {
   else if(state.currencies.some(c => Number(c.CURRENCYID)===Number(state.accounts[0]?.CURRENCYID)))
     sel.value=String(state.accounts[0].CURRENCYID);
 }
+const DEPRECATED_ACCOUNT_TYPES=new Set(["shares"]);
+
 function resetAccountForm() {
   $("accountForm").reset();
   $("accountRecordId").value="";
+  delete $("accountRecordId").dataset.originalType;
   $("accountFormTitle").textContent="New account";
   $("saveAccountButton").textContent="Create account";
   $("cancelAccountEdit").classList.add("hidden");
+  $("accountType").disabled=false;
   if(state.currencies.length)
     populateAccountCurrencies();
   $("accountInitialBalance").value="0";
@@ -75,10 +79,13 @@ function editAccount(id) {
   $("accountFormPanel").open=true;
   $("accountFormPanel").scrollIntoView({ behavior:"smooth",block:"start" });
   $("accountRecordId").value=a.id;
+  $("accountRecordId").dataset.originalType=String(a.ACCOUNTTYPE??"");
   $("accountName").value=a.ACCOUNTNAME??"";
   const typeVal=String(a.ACCOUNTTYPE??"").trim();
+  const deprecated=DEPRECATED_ACCOUNT_TYPES.has(typeVal.toLowerCase());
   const typeMatch=[...$("accountType").options].find(o => o.value.toLowerCase()===typeVal.toLowerCase());
   $("accountType").value=typeMatch? typeMatch.value:(a.ACCOUNTTYPE??"Checking");
+  $("accountType").disabled=deprecated;
   $("accountStatus").value=a.STATUS??"Open";
   $("accountNumber").value=a.ACCOUNTNUM??"";
   $("accountCurrency").value=String(a.CURRENCYID??"");
@@ -88,7 +95,7 @@ function editAccount(id) {
   $("accountFormTitle").textContent=`Edit account · ${a.ACCOUNTNAME}`;
   $("saveAccountButton").textContent="Save account";
   $("cancelAccountEdit").classList.remove("hidden");
-  setStatus("accountFormStatus",`Editing MMEX account ${a.ACCOUNTID}. The existing primary key will not change.`);
+  setStatus("accountFormStatus",deprecated? `Editing MMEX account ${a.ACCOUNTID}. Account type "${a.ACCOUNTTYPE}" is deprecated and cannot be changed here — manage it in MMEX desktop.`:`Editing MMEX account ${a.ACCOUNTID}. The existing primary key will not change.`);
 }
 async function deleteAccount(id) {
   const a=state.accounts.find(x => x.id===id);
@@ -121,7 +128,8 @@ export function initAccounts(reload) {
     b.disabled=true;
     try {
       const recordId=$("accountRecordId").value;
-      const payload={ ACCOUNTNAME: $("accountName").value.trim(),ACCOUNTTYPE: $("accountType").value,STATUS: $("accountStatus").value,ACCOUNTNUM: $("accountNumber").value.trim(),CURRENCYID: Number($("accountCurrency").value),INITIALBAL: parseStoredNumber($("accountInitialBalance").value||"0"),INITIALDATE: $("accountInitialDate").value,NOTES: $("accountNotes").value };
+      const accountType=$("accountType").disabled? $("accountRecordId").dataset.originalType||$("accountType").value : $("accountType").value;
+      const payload={ ACCOUNTNAME: $("accountName").value.trim(),ACCOUNTTYPE: accountType,STATUS: $("accountStatus").value,ACCOUNTNUM: $("accountNumber").value.trim(),CURRENCYID: Number($("accountCurrency").value),INITIALBAL: parseStoredNumber($("accountInitialBalance").value||"0"),INITIALDATE: $("accountInitialDate").value,NOTES: $("accountNotes").value };
       if(!payload.ACCOUNTNAME)
         throw Error("Account name is required.");
       if(!payload.CURRENCYID)
