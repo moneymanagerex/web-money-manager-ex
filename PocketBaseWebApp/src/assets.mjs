@@ -35,30 +35,30 @@ function valueChangeHtml(asset,currency) {
   const isUp=change.toLowerCase()==="appreciates";
   const arrow=isUp? "↑":"↓";
   const cls=isUp? "asset-change-up":"asset-change-down";
-  const label=mode==="linear"? `${arrow} ${sym}${Math.abs(rate).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}/yr`:`${arrow} ${Math.abs(rate)}%/yr`;
+  const label=mode==="linear"? `${arrow} ${sym}${Math.abs(rate).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}/yr`:`${arrow} ${Math.abs(rate).toLocaleString(undefined,{maximumFractionDigits:2})}%/yr`;
   return `<span class="${cls}" title="${esc(change)} · ${esc(asset.VALUECHANGEMODE??"")}">${esc(label)}</span>`;
 }
 
 function assetActivity(asset,transactions,accounts,payees,categories,currencies) {
-  try { return assetActivityInner(asset,transactions,accounts,payees,categories,currencies); } catch { return '<span class="muted">No linked transactions</span>'; }
-}
-function assetActivityInner(asset,transactions,accounts,payees,categories,currencies) {
   const links=state.transactionLinks.filter(link=>String(link.LINKTYPE).toLowerCase()==="asset"&&String(link.LINKRECORDID)===String(asset.ASSETID));
   const rows=links.map(link=>transactions.get(String(link.CHECKINGACCOUNTID))).filter(Boolean)
     .sort((a,b)=>String(b.TRANSDATE??"").localeCompare(String(a.TRANSDATE??""))||Number(b.TRANSID)-Number(a.TRANSID));
   if(!rows.length)
     return '<span class="muted">No linked transactions</span>';
-  // Net cost: withdrawals add to cost, deposits reduce it (exclude deleted/void)
   const active=rows.filter(t=>!t.DELETEDTIME&&t.STATUS!=="V");
-  const validAmount=t=>t.TRANSAMOUNT!=null&&t.TRANSAMOUNT!==""&&Number.isFinite(Number(t.TRANSAMOUNT));
-  const costs=sumDecimals(active.filter(t=>t.TRANSCODE==="Withdrawal"&&validAmount(t)).map(t=>decimal(t.TRANSAMOUNT)));
-  const refunds=sumDecimals(active.filter(t=>t.TRANSCODE==="Deposit"&&validAmount(t)).map(t=>decimal(t.TRANSAMOUNT)));
-  const net={ units:costs.units-refunds.units,scale:Math.max(costs.scale,refunds.scale) };
   const account=accounts.get(String(rows[0]?.ACCOUNTID)),currency=currencies.get(String(account?.CURRENCYID));
-  const netText=formatDecimal(net,currency);
   // Detect self-transfer revaluation events (MMEX: ACCOUNTID==TOACCOUNTID + Transfer = manual reval)
   const isSelfTransfer=t=>t.TRANSCODE==="Transfer"&&String(t.ACCOUNTID)===String(t.TOACCOUNTID);
   const revalCount=active.filter(isSelfTransfer).length;
+  // Net cost summary (guarded — don't let arithmetic errors kill the list)
+  let netText="";
+  try {
+    const validAmount=t=>t.TRANSAMOUNT!=null&&t.TRANSAMOUNT!==""&&Number.isFinite(Number(t.TRANSAMOUNT));
+    const costs=sumDecimals(active.filter(t=>t.TRANSCODE==="Withdrawal"&&validAmount(t)).map(t=>decimal(t.TRANSAMOUNT)));
+    const refunds=sumDecimals(active.filter(t=>t.TRANSCODE==="Deposit"&&validAmount(t)).map(t=>decimal(t.TRANSAMOUNT)));
+    const net={ units:costs.units-refunds.units,scale:Math.max(costs.scale,refunds.scale) };
+    netText=formatDecimal(net,currency);
+  } catch { /* skip net-cost if amounts are unparseable */ }
   const items=rows.slice(0,8).map(transaction=>{
     const acct=accounts.get(String(transaction.ACCOUNTID)),cur=currencies.get(String(acct?.CURRENCYID));
     const selfTrx=isSelfTransfer(transaction);
@@ -73,7 +73,7 @@ function assetActivityInner(asset,transactions,accounts,payees,categories,curren
   });
   // Build summary: net cost + revaluation context
   const summaryParts=[];
-  if(active.length)
+  if(active.length&&netText)
     summaryParts.push(`<span title="Withdrawals − Deposits (excl. deleted/void)">Net cost: <strong>${esc(netText)}</strong></span>`);
   if(revalCount)
     summaryParts.push(`<span title="Self-transfer transactions used as manual revaluation events">${revalCount} manual reval${revalCount>1?"s":""}</span>`);
@@ -85,7 +85,7 @@ function assetActivityInner(asset,transactions,accounts,payees,categories,curren
     const isUp=change.toLowerCase()==="appreciates";
     const arrow=isUp? "↑":"↓";
     const cls=isUp? "asset-change-up":"asset-change-down";
-    const rateText=mode==="linear"? `${sym}${Math.abs(rate).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}/yr`:`${Math.abs(rate)}%/yr`;
+    const rateText=mode==="linear"? `${sym}${Math.abs(rate).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}/yr`:`${Math.abs(rate).toLocaleString(undefined,{maximumFractionDigits:2})}%/yr`;
     summaryParts.push(`<span class="${cls}" title="Auto-revaluation since ${esc(fmtDate(asset.STARTDATE))}">Reval: ${arrow} ${esc(rateText)}</span>`);
   }
   const netLabel=summaryParts.length? `<div class="asset-net-cost">${summaryParts.join(" · ")}</div>`:"";
