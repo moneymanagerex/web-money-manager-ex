@@ -1,5 +1,5 @@
 import { state,$,esc,fmtDate,indexBy } from "./core.mjs";
-import { transactionAmountParts,decimal,formatDecimal } from "./balances.mjs?v=20261208-asset-type";
+import { transactionAmountParts,decimal,formatDecimal,sumDecimals,decimalToNumber } from "./balances.mjs?v=20261208-asset-type";
 import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
 import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261208-asset-type";
 
@@ -45,17 +45,47 @@ function assetActivity(asset,transactions,accounts,payees,categories,currencies)
     .sort((a,b)=>String(b.TRANSDATE??"").localeCompare(String(a.TRANSDATE??""))||Number(b.TRANSID)-Number(a.TRANSID));
   if(!rows.length)
     return '<span class="muted">No linked transactions</span>';
+  // Net cost: withdrawals add to cost, deposits reduce it (exclude deleted/void)
+  const active=rows.filter(t=>!t.DELETEDTIME&&t.STATUS!=="V");
+  const costs=sumDecimals(active.filter(t=>t.TRANSCODE==="Withdrawal").map(t=>decimal(t.TRANSAMOUNT)));
+  const refunds=sumDecimals(active.filter(t=>t.TRANSCODE==="Deposit").map(t=>decimal(t.TRANSAMOUNT)));
+  const net={ units:costs.units-refunds.units,scale:Math.max(costs.scale,refunds.scale) };
+  const account=accounts.get(String(rows[0]?.ACCOUNTID)),currency=currencies.get(String(account?.CURRENCYID));
+  const netText=formatDecimal(net,currency);
+  // Detect self-transfer revaluation events (MMEX: ACCOUNTID==TOACCOUNTID + Transfer = manual reval)
+  const isSelfTransfer=t=>t.TRANSCODE==="Transfer"&&String(t.ACCOUNTID)===String(t.TOACCOUNTID);
+  const revalCount=active.filter(isSelfTransfer).length;
   const items=rows.slice(0,8).map(transaction=>{
-    const account=accounts.get(String(transaction.ACCOUNTID)),currency=currencies.get(String(account?.CURRENCYID));
-    const payee=transaction.TRANSCODE==="Transfer"
+    const acct=accounts.get(String(transaction.ACCOUNTID)),cur=currencies.get(String(acct?.CURRENCYID));
+    const selfTrx=isSelfTransfer(transaction);
+    const payee=selfTrx? "Revaluation":transaction.TRANSCODE==="Transfer"
       ? `> ${accounts.get(String(transaction.TOACCOUNTID))?.ACCOUNTNAME??transaction.TOACCOUNTID}`
       : payees.get(String(transaction.PAYEEID))?.PAYEENAME??"";
     const category=categories.get(String(transaction.CATEGID))?.CATEGNAME;
     const amount=transactionAmountParts(transaction,String(transaction.ACCOUNTID))[0];
     const status=transaction.DELETEDTIME?"Deleted":transaction.STATUS==="V"?"Void":transaction.STATUS==="R"?"Reconciled":"";
-    return `<li><time>${esc(fmtDate(transaction.TRANSDATE))}</time><span class="trade-action">${esc(transaction.TRANSCODE)}${status?` · ${esc(status)}`:""}</span><span>${esc(payee||category||account?.ACCOUNTNAME||"Transaction")}</span><span class="money-${amount.tone}">${esc(amount.text)} ${esc(currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"")}</span></li>`;
+    const label=selfTrx? "Reval":transaction.TRANSCODE;
+    return `<li><time>${esc(fmtDate(transaction.TRANSDATE))}</time><span class="trade-action">${esc(label)}${status?` · ${esc(status)}`:""}</span><span>${esc(payee||category||acct?.ACCOUNTNAME||"Transaction")}</span><span class="money-${amount.tone}">${esc(amount.text)} ${esc(cur?.CURRENCY_SYMBOL||cur?.CURRENCYNAME||"")}</span></li>`;
   });
-  return `<details class="investment-details"><summary>Transactions · ${rows.length}</summary><ul class="asset-transaction-list">${items.join("")}</ul>${rows.length>8?`<small>Latest 8 of ${rows.length} linked transactions shown.</small>`:""}</details>`;
+  // Build summary: net cost + revaluation context
+  const summaryParts=[];
+  if(active.length)
+    summaryParts.push(`<span title="Withdrawals − Deposits (excl. deleted/void)">Net cost: <strong>${esc(netText)}</strong></span>`);
+  if(revalCount)
+    summaryParts.push(`<span title="Self-transfer transactions used as manual revaluation events">${revalCount} manual reval${revalCount>1?"s":""}</span>`);
+  const change=String(asset.VALUECHANGE??"").trim();
+  if(change&&change.toLowerCase()!=="none") {
+    const mode=String(asset.VALUECHANGEMODE??"").trim().toLowerCase();
+    const rate=Number(asset.VALUECHANGERATE);
+    const sym=currency?.CURRENCY_SYMBOL||"";
+    const isUp=change.toLowerCase()==="appreciates";
+    const arrow=isUp? "↑":"↓";
+    const cls=isUp? "asset-change-up":"asset-change-down";
+    const rateText=mode==="linear"? `${sym}${Math.abs(rate).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}/yr`:`${Math.abs(rate)}%/yr`;
+    summaryParts.push(`<span class="${cls}" title="Auto-revaluation since ${esc(fmtDate(asset.STARTDATE))}">Reval: ${arrow} ${esc(rateText)}</span>`);
+  }
+  const netLabel=summaryParts.length? `<div class="asset-net-cost">${summaryParts.join(" · ")}</div>`:"";
+  return `<details class="investment-details"><summary>Transactions · ${rows.length}</summary>${netLabel}<ul class="asset-transaction-list">${items.join("")}</ul>${rows.length>8?`<small>Latest 8 of ${rows.length} linked transactions shown.</small>`:""}</details>`;
 }
 
 function populateAccountFilter() {

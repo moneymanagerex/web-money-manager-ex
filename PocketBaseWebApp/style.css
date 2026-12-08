@@ -316,6 +316,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .asset-account-ref { margin-top: 4px; font-size: .76rem; }
 .asset-change-up { color: #059669; font-weight: 600; }
 .asset-change-down { color: #b42318; font-weight: 600; }
+.asset-net-cost { margin: 6px 0; padding: 6px 8px; background: var(--surface-subtle); border-radius: 4px; font-size: .76rem; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .investment-details { min-width: 170px; }
 .investment-details summary { cursor: pointer; color: var(--accent); font-size: .8rem; font-weight: 600; }
 .investment-details ul { display: grid; gap: 6px; min-width: 300px; margin: 8px 0 0; padding: 0; list-style: none; }
