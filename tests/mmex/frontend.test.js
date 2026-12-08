@@ -648,7 +648,7 @@ test("assets render currency from the matching account, ignoring stale CURRENCYI
     assert.doesNotMatch(body, /999/);
     const unmatchedRow = body.split("<tr>").find(row => row.includes("Unmatched"));
     assert.ok(unmatchedRow);
-    assert.match(unmatchedRow, /—/);
+    assert.match(unmatchedRow, /amount-cell">50</);
     const overview = element("assetsMiniOverview").innerHTML;
     assert.match(overview, /100\.00/);
     assert.doesNotMatch(overview, /150\.00/);

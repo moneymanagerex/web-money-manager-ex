@@ -231,8 +231,8 @@ function renderAssets() {
     const accountRef=account? `<div class="asset-account-ref"><span class="muted">${esc(account.ACCOUNTNAME)}</span><button type="button" class="investment-account-link" data-account-id="${esc(account.ACCOUNTID)}">Cash activity</button></div>`:"";
     const sym=currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"";
     const currentValue=computeCurrentValue(asset,assetLinkIndex);
-    const currentText=currentValue!==null&&sym? `${sym} ${formatAssetValue(currentValue,currency)}`:"—";
-    const storedText=sym? `${sym} ${formatAssetValue(asset.VALUE,currency)}`:"—";
+    const currentText=currentValue!==null? (sym? `${sym} `:"")+formatAssetValue(currentValue,currency):"—";
+    const storedText=(sym? `${sym} `:"")+formatAssetValue(asset.VALUE,currency);
     return `<tr><td><strong>${esc(asset.ASSETNAME)}</strong>${origin}${accountRef}</td><td>${esc(asset.ASSETTYPE)}</td><td>${esc(asset.ASSETSTATUS)}</td><td>${esc(fmtDate(asset.STARTDATE))}</td><td class="num amount-cell">${esc(storedText)}</td><td class="num amount-cell">${esc(currentText)}</td><td>${valueChangeHtml(asset,currency)}</td><td>${esc(asset.NOTES)}</td><td>${assetActivity(asset,transactions,accounts,payees,categories,currencies)}</td></tr>`;
   }).join(""):`<tr><td colspan="9" class="muted">${esc(emptyMessage)}</td></tr>`;
   const status=$("assetsStatus");
