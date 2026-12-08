@@ -229,10 +229,12 @@ function renderAssets() {
     const orphan=!account;
     const origin=orphan? '<span class="position-origin orphan-badge">Orphan</span>':"";
     const accountRef=account? `<div class="asset-account-ref"><span class="muted">${esc(account.ACCOUNTNAME)}</span><button type="button" class="investment-account-link" data-account-id="${esc(account.ACCOUNTID)}">Cash activity</button></div>`:"";
+    const sym=currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"";
     const currentValue=computeCurrentValue(asset,assetLinkIndex);
-    const currentText=currentValue!==null? formatAssetValue(currentValue,currency):"—";
-    return `<tr><td><strong>${esc(asset.ASSETNAME)}</strong>${origin}${accountRef}</td><td>${esc(asset.ASSETTYPE)}</td><td>${esc(asset.ASSETSTATUS)}</td><td>${esc(fmtDate(asset.STARTDATE))}</td><td>${esc(currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"—")}</td><td class="num amount-cell">${esc(formatAssetValue(asset.VALUE,currency))}</td><td class="num amount-cell">${esc(currentText)}</td><td>${valueChangeHtml(asset,currency)}</td><td>${esc(asset.NOTES)}</td><td>${assetActivity(asset,transactions,accounts,payees,categories,currencies)}</td></tr>`;
-  }).join(""):`<tr><td colspan="10" class="muted">${esc(emptyMessage)}</td></tr>`;
+    const currentText=currentValue!==null&&sym? `${sym} ${formatAssetValue(currentValue,currency)}`:"—";
+    const storedText=sym? `${sym} ${formatAssetValue(asset.VALUE,currency)}`:"—";
+    return `<tr><td><strong>${esc(asset.ASSETNAME)}</strong>${origin}${accountRef}</td><td>${esc(asset.ASSETTYPE)}</td><td>${esc(asset.ASSETSTATUS)}</td><td>${esc(fmtDate(asset.STARTDATE))}</td><td class="num amount-cell">${esc(storedText)}</td><td class="num amount-cell">${esc(currentText)}</td><td>${valueChangeHtml(asset,currency)}</td><td>${esc(asset.NOTES)}</td><td>${assetActivity(asset,transactions,accounts,payees,categories,currencies)}</td></tr>`;
+  }).join(""):`<tr><td colspan="9" class="muted">${esc(emptyMessage)}</td></tr>`;
   const status=$("assetsStatus");
   if(status)
     status.textContent=`${rows.length} shown / ${state.assets.length} loaded`;
