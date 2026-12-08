@@ -83,7 +83,8 @@ function renderAssets() {
     const currency=account? currencies.get(String(account.CURRENCYID))??null:null;
     const orphan=!account;
     const origin=orphan? '<span class="position-origin orphan-badge">Orphan</span>':"";
-    return `<tr><td><strong>${esc(asset.ASSETNAME)}</strong>${origin}</td><td>${esc(asset.ASSETTYPE)}</td><td>${esc(asset.ASSETSTATUS)}</td><td>${esc(fmtDate(asset.STARTDATE))}</td><td>${esc(currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"—")}</td><td class="num amount-cell">${esc(asset.VALUE)}</td><td>${esc(asset.VALUECHANGE)} · ${esc(asset.VALUECHANGEMODE)} · ${esc(asset.VALUECHANGERATE)}</td><td>${esc(asset.NOTES)}</td><td>${assetActivity(asset,transactions,accounts,payees,categories,currencies)}</td></tr>`;
+    const accountRef=account? `<div class="asset-account-ref"><span class="muted">${esc(account.ACCOUNTNAME)}</span><button type="button" class="investment-account-link" data-account-id="${esc(account.ACCOUNTID)}">Cash activity</button></div>`:"";
+    return `<tr><td><strong>${esc(asset.ASSETNAME)}</strong>${origin}${accountRef}</td><td>${esc(asset.ASSETTYPE)}</td><td>${esc(asset.ASSETSTATUS)}</td><td>${esc(fmtDate(asset.STARTDATE))}</td><td>${esc(currency?.CURRENCY_SYMBOL||currency?.CURRENCYNAME||"—")}</td><td class="num amount-cell">${esc(asset.VALUE)}</td><td>${esc(asset.VALUECHANGE)} · ${esc(asset.VALUECHANGEMODE)} · ${esc(asset.VALUECHANGERATE)}</td><td>${esc(asset.NOTES)}</td><td>${assetActivity(asset,transactions,accounts,payees,categories,currencies)}</td></tr>`;
   }).join(""):`<tr><td colspan="9" class="muted">${esc(emptyMessage)}</td></tr>`;
   const status=$("assetsStatus");
   if(status)

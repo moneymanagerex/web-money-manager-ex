@@ -250,6 +250,19 @@ export function initWorkspace() {
     renderTransactions();
     setView("transactions");
   });
+  $("assetsBody").addEventListener("click",event => {
+    const button=event.target.closest(".investment-account-link");
+    if(!button)
+      return;
+    $("txSearch").value="";
+    $("txType").value="";
+    $("txFrom").value="";
+    $("txThrough").value="";
+    $("txShowDeleted").checked=false;
+    $("txFilterAccount").value=button.dataset.accountId;
+    renderTransactions();
+    setView("transactions");
+  });
   $("investmentSearch").addEventListener("input",renderInvestments);
   $("investmentAccountFilter").addEventListener("change",renderInvestments);
   $("refreshInvestments").addEventListener("click",async event => {
