@@ -1,8 +1,8 @@
 import { state,$,esc,indexBy,fmtDate,setStatus } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261208-asset-type";
-import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
-import { localToday } from "./balances.mjs?v=20261208-asset-type";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261208-asset-type";
+import { fetchRecords } from "./api.mjs?v=20261209-asset-fix";
+import { renderMiniOverview } from "./summary.mjs?v=20261209-asset-fix";
+import { localToday } from "./balances.mjs?v=20261209-asset-fix";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261209-asset-fix";
 
 let historyRequest=null;
 async function loadStockHistory(force=false) {

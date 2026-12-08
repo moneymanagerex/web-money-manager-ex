@@ -1,6 +1,6 @@
 import { state, $, esc, setStatus, newBusinessId } from "./core.mjs";
-import { api, fetchRecords } from "./api.mjs?v=20261208-asset-type";
-import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
+import { api, fetchRecords } from "./api.mjs?v=20261209-asset-fix";
+import { renderMiniOverview } from "./summary.mjs?v=20261209-asset-fix";
 
 let reloadWorkspace;
 

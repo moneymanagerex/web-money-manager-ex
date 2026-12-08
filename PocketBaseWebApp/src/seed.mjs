@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261208-asset-type";
+import { api } from "./api.mjs?v=20261209-asset-fix";
 
 export async function loadDefaultData() {
   const response = await fetch("defaults.json");

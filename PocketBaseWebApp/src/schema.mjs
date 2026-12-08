@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261208-asset-type";
+import { api } from "./api.mjs?v=20261209-asset-fix";
 export const SCHEMA_VERSION="21";
 const LEGACY_SCHEMA_VERSION="1";
 const VERSION_KEY="MMEX_SCHEMA_VERSION";

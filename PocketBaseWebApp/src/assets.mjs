@@ -1,7 +1,7 @@
 import { state,$,esc,fmtDate,indexBy } from "./core.mjs";
-import { transactionAmountParts,decimal,formatDecimal,sumDecimals,decimalToNumber } from "./balances.mjs?v=20261208-asset-type";
-import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261208-asset-type";
+import { transactionAmountParts,decimal,formatDecimal,sumDecimals,decimalToNumber } from "./balances.mjs?v=20261209-asset-fix";
+import { renderMiniOverview } from "./summary.mjs?v=20261209-asset-fix";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261209-asset-fix";
 
 function assetAccount(asset,accounts) {
   const name=String(asset.ASSETNAME??"").trim().toLowerCase();
@@ -40,6 +40,9 @@ function valueChangeHtml(asset,currency) {
 }
 
 function assetActivity(asset,transactions,accounts,payees,categories,currencies) {
+  try { return assetActivityInner(asset,transactions,accounts,payees,categories,currencies); } catch { return '<span class="muted">No linked transactions</span>'; }
+}
+function assetActivityInner(asset,transactions,accounts,payees,categories,currencies) {
   const links=state.transactionLinks.filter(link=>String(link.LINKTYPE).toLowerCase()==="asset"&&String(link.LINKRECORDID)===String(asset.ASSETID));
   const rows=links.map(link=>transactions.get(String(link.CHECKINGACCOUNTID))).filter(Boolean)
     .sort((a,b)=>String(b.TRANSDATE??"").localeCompare(String(a.TRANSDATE??""))||Number(b.TRANSID)-Number(a.TRANSID));
@@ -47,8 +50,9 @@ function assetActivity(asset,transactions,accounts,payees,categories,currencies)
     return '<span class="muted">No linked transactions</span>';
   // Net cost: withdrawals add to cost, deposits reduce it (exclude deleted/void)
   const active=rows.filter(t=>!t.DELETEDTIME&&t.STATUS!=="V");
-  const costs=sumDecimals(active.filter(t=>t.TRANSCODE==="Withdrawal").map(t=>decimal(t.TRANSAMOUNT)));
-  const refunds=sumDecimals(active.filter(t=>t.TRANSCODE==="Deposit").map(t=>decimal(t.TRANSAMOUNT)));
+  const validAmount=t=>t.TRANSAMOUNT!=null&&t.TRANSAMOUNT!==""&&Number.isFinite(Number(t.TRANSAMOUNT));
+  const costs=sumDecimals(active.filter(t=>t.TRANSCODE==="Withdrawal"&&validAmount(t)).map(t=>decimal(t.TRANSAMOUNT)));
+  const refunds=sumDecimals(active.filter(t=>t.TRANSCODE==="Deposit"&&validAmount(t)).map(t=>decimal(t.TRANSAMOUNT)));
   const net={ units:costs.units-refunds.units,scale:Math.max(costs.scale,refunds.scale) };
   const account=accounts.get(String(rows[0]?.ACCOUNTID)),currency=currencies.get(String(account?.CURRENCYID));
   const netText=formatDecimal(net,currency);

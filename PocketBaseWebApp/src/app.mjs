@@ -1,14 +1,14 @@
 import { state,$,INSTANCE_KEY,showScreen,setView,setStatus,clearWorkspace } from "./core.mjs";
-import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261208-asset-type";
-import { api,normalizeUrl } from "./api.mjs?v=20261208-asset-type";
-import { resetBatchLimit } from "./batch.mjs?v=20261208-asset-type";
-import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261208-asset-type";
-import { requireCompatibleSchema } from "./schema.mjs?v=20261208-asset-type";
-import { resetCurrencyForm } from "./currencies.mjs?v=20261208-asset-type";
-import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261208-asset-type";
-import { resetScheduleForm } from "./schedules.mjs?v=20261208-asset-type";
-import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261208-asset-type";
-import "./setup.mjs?v=20261208-asset-type";
+import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261209-asset-fix";
+import { api,normalizeUrl } from "./api.mjs?v=20261209-asset-fix";
+import { resetBatchLimit } from "./batch.mjs?v=20261209-asset-fix";
+import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261209-asset-fix";
+import { requireCompatibleSchema } from "./schema.mjs?v=20261209-asset-fix";
+import { resetCurrencyForm } from "./currencies.mjs?v=20261209-asset-fix";
+import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261209-asset-fix";
+import { resetScheduleForm } from "./schedules.mjs?v=20261209-asset-fix";
+import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261209-asset-fix";
+import "./setup.mjs?v=20261209-asset-fix";
 initWorkspace();
 const HEALTH_TIMEOUT = 5000;
 async function chooseInstance(value) {

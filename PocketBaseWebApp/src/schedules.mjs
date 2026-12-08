@@ -1,11 +1,11 @@
 import { state,$,setStatus,esc,newBusinessId,fmtDate,indexBy } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261208-asset-type";
-import { runBatch,assertBatchFits } from "./batch.mjs?v=20261208-asset-type";
-import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261208-asset-type";
-import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
-import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData as collectSplitRows,splitDiffRequests } from "./splits.mjs?v=20261208-asset-type";
-import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261208-asset-type";
-import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261208-asset-type";
+import { api,fetchRecords } from "./api.mjs?v=20261209-asset-fix";
+import { runBatch,assertBatchFits } from "./batch.mjs?v=20261209-asset-fix";
+import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261209-asset-fix";
+import { renderMiniOverview } from "./summary.mjs?v=20261209-asset-fix";
+import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData as collectSplitRows,splitDiffRequests } from "./splits.mjs?v=20261209-asset-fix";
+import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261209-asset-fix";
+import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261209-asset-fix";
 
 const TRANSCODE_DEPOSIT="Deposit";
 const TRANSCODE_WITHDRAWAL="Withdrawal";
