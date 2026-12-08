@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PocketMMEX</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261206-convrate">
-<link rel="stylesheet" href="style.css?v=20261206-convrate">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261208-asset-type">
+<link rel="stylesheet" href="style.css?v=20261208-asset-type">
 </head>
 <body>
 <header class="brandline"><h1>PocketMMEX</h1><span class="muted">PocketBase</span></header>
@@ -128,7 +128,7 @@
  </section>
  <section id="view-accounts" class="view"><h2>Accounts</h2><p class="muted hint">Account records from <code>ACCOUNTLIST_V1</code>. The displayed Account ID is the existing business key, not PocketBase's internal record ID.</p><div id="accountsMiniOverview" class="mini-overview" aria-label="Account summary"></div>
   <div class="filters"><label>Search accounts<input id="accountSearch" type="search" placeholder="Name, type, status, number, currency…"></label></div>
-  <details class="card form-panel" id="accountFormPanel"><summary><h3 id="accountFormTitle">New account</h3></summary><form id="accountForm"><input id="accountRecordId" type="hidden"><div class="editgrid"><label>Account name<input id="accountName" required maxlength="255"></label><label>Type<select id="accountType"><option>Checking</option><option>Savings</option><option>Cash</option><option>Credit Card</option><option>Loan</option><option>Term</option><option>Investment</option></select></label><label>Status<select id="accountStatus"><option>Open</option><option>Closed</option></select></label><label>Account number<input id="accountNumber"></label><label>Currency<select id="accountCurrency" required></select></label><label>Initial balance<input id="accountInitialBalance" type="number" step="any" value="0"></label><label>Initial date<input id="accountInitialDate" type="date"></label><label>Notes<input id="accountNotes"></label></div><div class="row"><button id="saveAccountButton" type="submit">Create account</button><button id="cancelAccountEdit" type="button" class="hidden">Cancel edit</button></div></form><p id="accountFormStatus" class="hint status"></p></details>
+  <details class="card form-panel" id="accountFormPanel"><summary><h3 id="accountFormTitle">New account</h3></summary><form id="accountForm"><input id="accountRecordId" type="hidden"><div class="editgrid"><label>Account name<input id="accountName" required maxlength="255"></label><label>Type<select id="accountType"><option>Checking</option><option>Savings</option><option>Cash</option><option>Credit Card</option><option>Loan</option><option>Term</option><option>Investment</option><option>Asset</option></select></label><label>Status<select id="accountStatus"><option>Open</option><option>Closed</option></select></label><label>Account number<input id="accountNumber"></label><label>Currency<select id="accountCurrency" required></select></label><label>Initial balance<input id="accountInitialBalance" type="number" step="any" value="0"></label><label>Initial date<input id="accountInitialDate" type="date"></label><label>Notes<input id="accountNotes"></label></div><div class="row"><button id="saveAccountButton" type="submit">Create account</button><button id="cancelAccountEdit" type="button" class="hidden">Cancel edit</button></div></form><p id="accountFormStatus" class="hint status"></p></details>
   <p class="muted hint">Current cash balance includes transactions through today, excluding void and deleted records. Investment holdings and asset values are not included.</p><div class="list-head"><div id="accountsStatus" class="muted hint" aria-live="polite">Loading…</div><button type="button" data-refresh>Refresh data</button></div><div class="table-wrap"><table><thead><tr><th>Account ID</th><th>Name</th><th>Type</th><th>Status</th><th>Account number</th><th>Currency</th><th class="num">Current cash balance</th><th>Actions</th></tr></thead><tbody id="accountsBody"></tbody></table></div></section>
  <section id="view-transactions" class="view"><h2>Transactions</h2>
   <p class="muted hint">Create, edit, duplicate and soft-delete withdrawals, deposits and transfers, including split categories. Asset/stock-linked transactions are read-only.</p>
@@ -196,5 +196,5 @@
   </div>
  </div>
 </main>
-<script type="module" src="src/app.mjs?v=20261206-convrate"></script>
+<script type="module" src="src/app.mjs?v=20261208-asset-type"></script>
 </body></html>

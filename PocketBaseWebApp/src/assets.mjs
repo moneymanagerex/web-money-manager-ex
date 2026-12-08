@@ -1,7 +1,7 @@
 import { state,$,esc,fmtDate,indexBy } from "./core.mjs";
-import { transactionAmountParts,decimal,formatDecimal } from "./balances.mjs?v=20261206-convrate";
-import { renderMiniOverview } from "./summary.mjs?v=20261206-convrate";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261206-convrate";
+import { transactionAmountParts,decimal,formatDecimal } from "./balances.mjs?v=20261208-asset-type";
+import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261208-asset-type";
 
 function assetAccount(asset,accounts) {
   const name=String(asset.ASSETNAME??"").trim().toLowerCase();

@@ -1,6 +1,6 @@
 import { state, $, esc, setStatus, newBusinessId } from "./core.mjs";
-import { api, fetchRecords } from "./api.mjs?v=20261206-convrate";
-import { renderMiniOverview } from "./summary.mjs?v=20261206-convrate";
+import { api, fetchRecords } from "./api.mjs?v=20261208-asset-type";
+import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
 
 let reloadWorkspace;
 

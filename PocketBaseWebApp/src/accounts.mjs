@@ -1,8 +1,8 @@
 import { state,$,esc,setStatus,fmtDate,newBusinessId,indexBy } from "./core.mjs";
-import { api } from "./api.mjs?v=20261206-convrate";
-import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261206-convrate";
-import { renderMiniOverview } from "./summary.mjs?v=20261206-convrate";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261206-convrate";
+import { api } from "./api.mjs?v=20261208-asset-type";
+import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261208-asset-type";
+import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261208-asset-type";
 
 let reloadWorkspace;
 function renderAccounts() {
@@ -76,7 +76,9 @@ function editAccount(id) {
   $("accountFormPanel").scrollIntoView({ behavior:"smooth",block:"start" });
   $("accountRecordId").value=a.id;
   $("accountName").value=a.ACCOUNTNAME??"";
-  $("accountType").value=a.ACCOUNTTYPE??"Checking";
+  const typeVal=String(a.ACCOUNTTYPE??"").trim();
+  const typeMatch=[...$("accountType").options].find(o => o.value.toLowerCase()===typeVal.toLowerCase());
+  $("accountType").value=typeMatch? typeMatch.value:(a.ACCOUNTTYPE??"Checking");
   $("accountStatus").value=a.STATUS??"Open";
   $("accountNumber").value=a.ACCOUNTNUM??"";
   $("accountCurrency").value=String(a.CURRENCYID??"");

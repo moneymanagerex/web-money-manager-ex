@@ -1,9 +1,9 @@
 import { state,$,setStatus,esc,showScreen } from "./core.mjs";
-import { api } from "./api.mjs?v=20261206-convrate";
-import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261206-convrate";
-import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261206-convrate";
-import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261206-convrate";
-import { ensureBatchEnabled } from "./batch.mjs?v=20261206-convrate";
+import { api } from "./api.mjs?v=20261208-asset-type";
+import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261208-asset-type";
+import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261208-asset-type";
+import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261208-asset-type";
+import { ensureBatchEnabled } from "./batch.mjs?v=20261208-asset-type";
 let resetPreview=null;
 function clearResetPreview() {
   resetPreview=null;

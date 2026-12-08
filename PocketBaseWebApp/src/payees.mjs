@@ -1,6 +1,6 @@
 import { state,$,esc,setStatus,indexBy,safeHttpUrl,newBusinessId } from "./core.mjs";
-import { api } from "./api.mjs?v=20261206-convrate";
-import { renderMiniOverview } from "./summary.mjs?v=20261206-convrate";
+import { api } from "./api.mjs?v=20261208-asset-type";
+import { renderMiniOverview } from "./summary.mjs?v=20261208-asset-type";
 let reloadWorkspace;
 function renderReferenceData() {
   const cats=indexBy(state.categories,"CATEGID");
