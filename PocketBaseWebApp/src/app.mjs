@@ -1,29 +1,15 @@
 import { state,$,INSTANCE_KEY,showScreen,setView,setStatus,clearWorkspace } from "./core.mjs";
-import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261209-currency-sort";
-import { api,normalizeUrl } from "./api.mjs?v=20261209-currency-sort";
-import { resetBatchLimit } from "./batch.mjs?v=20261209-currency-sort";
-import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261209-currency-sort";
-import { requireCompatibleSchema } from "./schema.mjs?v=20261209-currency-sort";
-import { resetCurrencyForm } from "./currencies.mjs?v=20261209-currency-sort";
-import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261209-currency-sort";
-import { resetScheduleForm } from "./schedules.mjs?v=20261209-currency-sort";
-import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261209-currency-sort";
-import "./setup.mjs?v=20261209-currency-sort";
+import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261210-drop-build-rev";
+import { api,normalizeUrl } from "./api.mjs?v=20261210-drop-build-rev";
+import { resetBatchLimit } from "./batch.mjs?v=20261210-drop-build-rev";
+import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261210-drop-build-rev";
+import { requireCompatibleSchema } from "./schema.mjs?v=20261210-drop-build-rev";
+import { resetCurrencyForm } from "./currencies.mjs?v=20261210-drop-build-rev";
+import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261210-drop-build-rev";
+import { resetScheduleForm } from "./schedules.mjs?v=20261210-drop-build-rev";
+import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261210-drop-build-rev";
+import "./setup.mjs?v=20261210-drop-build-rev";
 initWorkspace();
-
-// --- Build revision display ---
-(function renderBuildRevision() {
-  const el = document.getElementById("buildRevision");
-  if (!el) return;
-  // Jekyll replaces {{ site.github.build_revision }} with the full SHA.
-  // When served outside Jekyll the template tag remains literal — skip it.
-  const raw = window.__MMEX_BUILD_SHA__;
-  if (!raw || raw.includes("{{") || raw.length < 7) return;
-  const sha = raw.trim().slice(0, 7);
-  const repoUrl = "https://github.com/moneymanagerex/web-money-manager-ex";
-  el.innerHTML = `<a href="${repoUrl}/commit/${sha}" target="_blank" rel="noopener" title="View commit ${raw.trim()}">${sha}</a>`;
-  el.classList.remove("hidden");
-})();
 const HEALTH_TIMEOUT = 5000;
 async function chooseInstance(value) {
   const base=normalizeUrl(value);

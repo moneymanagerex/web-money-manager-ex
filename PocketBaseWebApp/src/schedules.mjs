@@ -1,11 +1,11 @@
 import { state,$,setStatus,esc,newBusinessId,fmtDate,indexBy } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261209-currency-sort";
-import { runBatch,assertBatchFits } from "./batch.mjs?v=20261209-currency-sort";
-import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261209-currency-sort";
-import { renderMiniOverview } from "./summary.mjs?v=20261209-currency-sort";
-import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData as collectSplitRows,splitDiffRequests } from "./splits.mjs?v=20261209-currency-sort";
-import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261209-currency-sort";
-import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261209-currency-sort";
+import { api,fetchRecords } from "./api.mjs?v=20261210-drop-build-rev";
+import { runBatch,assertBatchFits } from "./batch.mjs?v=20261210-drop-build-rev";
+import { decimal,formatDecimal,localToday,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261210-drop-build-rev";
+import { renderMiniOverview } from "./summary.mjs?v=20261210-drop-build-rev";
+import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData as collectSplitRows,splitDiffRequests } from "./splits.mjs?v=20261210-drop-build-rev";
+import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261210-drop-build-rev";
+import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261210-drop-build-rev";
 
 const TRANSCODE_DEPOSIT="Deposit";
 const TRANSCODE_WITHDRAWAL="Withdrawal";

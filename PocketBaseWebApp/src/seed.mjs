@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261209-currency-sort";
+import { api } from "./api.mjs?v=20261210-drop-build-rev";
 
 export async function loadDefaultData() {
   const response = await fetch("defaults.json");

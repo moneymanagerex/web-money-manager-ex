@@ -1,14 +1,14 @@
 import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261209-currency-sort";
-import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261209-currency-sort";
-import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261209-currency-sort";
-import { initPayees,renderReferenceData } from "./payees.mjs?v=20261209-currency-sort";
-import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261209-currency-sort";
-import { accountBalance,decimalToNumber,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261209-currency-sort";
-import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261209-currency-sort";
-import { renderAssets,initAssets } from "./assets.mjs?v=20261209-currency-sort";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261209-currency-sort";
-import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261209-currency-sort";
+import { fetchRecords } from "./api.mjs?v=20261210-drop-build-rev";
+import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261210-drop-build-rev";
+import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261210-drop-build-rev";
+import { initPayees,renderReferenceData } from "./payees.mjs?v=20261210-drop-build-rev";
+import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261210-drop-build-rev";
+import { accountBalance,decimalToNumber,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261210-drop-build-rev";
+import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261210-drop-build-rev";
+import { renderAssets,initAssets } from "./assets.mjs?v=20261210-drop-build-rev";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-drop-build-rev";
+import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261210-drop-build-rev";
 async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;

@@ -16,7 +16,7 @@
  */
 
 import { esc } from "./core.mjs";
-import { decimal,formatDecimal,sumDecimals,parseStoredNumber } from "./balances.mjs?v=20261209-currency-sort";
+import { decimal,formatDecimal,sumDecimals,parseStoredNumber } from "./balances.mjs?v=20261210-drop-build-rev";
 import { newBusinessId } from "./core.mjs";
 
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;

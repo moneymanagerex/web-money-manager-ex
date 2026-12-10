@@ -1,6 +1,6 @@
 import { state,$,esc,setStatus,indexBy,safeHttpUrl,newBusinessId } from "./core.mjs";
-import { api } from "./api.mjs?v=20261209-currency-sort";
-import { renderMiniOverview } from "./summary.mjs?v=20261209-currency-sort";
+import { api } from "./api.mjs?v=20261210-drop-build-rev";
+import { renderMiniOverview } from "./summary.mjs?v=20261210-drop-build-rev";
 let reloadWorkspace;
 function renderReferenceData() {
   const cats=indexBy(state.categories,"CATEGID");

@@ -1,9 +1,9 @@
 import { state,$,setStatus,esc,showScreen } from "./core.mjs";
-import { api } from "./api.mjs?v=20261209-currency-sort";
-import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261209-currency-sort";
-import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261209-currency-sort";
-import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261209-currency-sort";
-import { ensureBatchEnabled } from "./batch.mjs?v=20261209-currency-sort";
+import { api } from "./api.mjs?v=20261210-drop-build-rev";
+import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261210-drop-build-rev";
+import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261210-drop-build-rev";
+import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261210-drop-build-rev";
+import { ensureBatchEnabled } from "./batch.mjs?v=20261210-drop-build-rev";
 let resetPreview=null;
 function clearResetPreview() {
   resetPreview=null;

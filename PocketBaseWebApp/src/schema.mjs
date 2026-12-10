@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261209-currency-sort";
+import { api } from "./api.mjs?v=20261210-drop-build-rev";
 export const SCHEMA_VERSION="21";
 const LEGACY_SCHEMA_VERSION="1";
 const VERSION_KEY="MMEX_SCHEMA_VERSION";

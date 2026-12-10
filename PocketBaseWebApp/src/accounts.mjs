@@ -1,8 +1,8 @@
 import { state,$,esc,setStatus,fmtDate,newBusinessId,indexBy } from "./core.mjs";
-import { api } from "./api.mjs?v=20261209-currency-sort";
-import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261209-currency-sort";
-import { renderMiniOverview } from "./summary.mjs?v=20261209-currency-sort";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261209-currency-sort";
+import { api } from "./api.mjs?v=20261210-drop-build-rev";
+import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261210-drop-build-rev";
+import { renderMiniOverview } from "./summary.mjs?v=20261210-drop-build-rev";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-drop-build-rev";
 
 let reloadWorkspace;
 function renderAccounts() {

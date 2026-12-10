@@ -50,9 +50,6 @@ p { margin-bottom: 12px; }
 .brandline { display: flex; align-items: center; gap: 11px; margin: 0 0 22px; }
 .brandline h1 { color: var(--accent); }
 .brandline .muted { padding: 3px 9px; border: 1px solid var(--line); border-radius: 99px; font-size: .78rem; }
-.build-revision { margin-left: auto; font-size: .75rem; }
-.build-revision a { color: var(--muted); text-decoration: none; font-family: ui-monospace, SFMono-Regular, monospace; }
-.build-revision a:hover { text-decoration: underline; }
 
 .card, #loginScreen, #instanceScreen, #adminScreen {
   margin: 16px 0;
