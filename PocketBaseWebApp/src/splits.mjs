@@ -18,6 +18,7 @@
 import { esc } from "./core.mjs";
 import { decimal,formatDecimal,sumDecimals,parseStoredNumber } from "./balances.mjs?v=20261210-drop-build-rev";
 import { newBusinessId } from "./core.mjs";
+import { categoryOptions,categoryName } from "./categories.mjs?v=20261210-drop-build-rev";
 
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;
 
@@ -40,10 +41,11 @@ function sameAmount(left,right) {
  * @param {Array<object>} splits - Split records to display
  * @param {object} [options]
  * @param {Map<string,object>} [options.categoryById] - Category lookup by CATEGID string key
+ * @param {Array<object>} [options.categories] - All categories for hierarchical path display
  * @param {string} [options.symbol] - Currency symbol prefix for amounts
  * @returns {string} HTML string, or empty string if no splits
  */
-function splitDetailHtml(parentRecord,splits,{ categoryById=new Map(),symbol="" }={}) {
+function splitDetailHtml(parentRecord,splits,{ categoryById=new Map(),categories=[],symbol="" }={}) {
   if(!splits||!splits.length)
     return "";
   const fmtAmount=value => symbol+formatDecimal(value);
@@ -69,7 +71,17 @@ function splitDetailHtml(parentRecord,splits,{ categoryById=new Map(),symbol="" 
     match=same? "match":"mismatch";
   }
   const body=rows.map(({ split,hasCategory,category,amount }) => {
-    const catName=!hasCategory? "—":category? esc(category.CATEGNAME):`Missing category <span class="split-missing">(${esc(String(split.CATEGID))})</span>`;
+    // Use hierarchical path for category display if categories array is available
+    let catName;
+    if(!hasCategory) {
+      catName="—";
+    } else if(category) {
+      // Try hierarchical path first, then fall back to category name
+      const path=categories.length? (categoryName(category.CATEGID,categories,"")||category.CATEGNAME):category.CATEGNAME;
+      catName=esc(path);
+    } else {
+      catName=`Missing category <span class="split-missing">(${esc(String(split.CATEGID))})</span>`;
+    }
     const amountText=amount!==null? esc(fmtAmount(amount)):'<span class="split-invalid" title="Invalid amount">Invalid amount</span>';
     const idTag=split.SPLITTRANSID!=null&&split.SPLITTRANSID!==""? ` <span class="split-id">#${esc(String(split.SPLITTRANSID))}</span>`:"";
     return `<tr><td>${catName}${idTag}</td><td class="num">${amountText}</td><td>${esc(split.NOTES??"")}</td></tr>`;
@@ -100,9 +112,13 @@ function splitDetailHtml(parentRecord,splits,{ categoryById=new Map(),symbol="" 
 function splitRowHtml(split={},{ counter,idPrefix,categories }) {
   const id=split.id??"";
   const categoryId=split.CATEGID??"";
-  const hasCategory=(categories??[]).some(c => String(c.CATEGID)===String(categoryId));
-  const options=(categories??[]).map(c =>
-    `<option value="${esc(c.CATEGID)}"${String(c.CATEGID)===String(categoryId)? " selected":""}>${esc(c.CATEGNAME)}</option>`
+  const cats=categories??[];
+  const hasCategory=cats.some(c => String(c.CATEGID)===String(categoryId));
+  // Build hierarchical category options
+  const opts=categoryOptions(cats,{ includeInactive:false });
+  const selected=String(categoryId);
+  const options=opts.map(opt =>
+    `<option value="${esc(opt.value)}"${opt.value===selected? " selected":""}>${esc(opt.label)}</option>`
   ).join("");
   const missing=categoryId!==""&&!hasCategory? `<option value="${esc(categoryId)}" selected>Missing category (${esc(categoryId)})</option>`:"";
   const amount=split.SPLITTRANSAMOUNT??"";

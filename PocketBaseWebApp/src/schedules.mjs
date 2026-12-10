@@ -6,6 +6,7 @@ import { renderMiniOverview } from "./summary.mjs?v=20261210-drop-build-rev";
 import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData as collectSplitRows,splitDiffRequests } from "./splits.mjs?v=20261210-drop-build-rev";
 import { REPEAT_OPTIONS,REPEAT_FREQ,getRepeatText,isScheduleDisabled,parseNumOccurrences,repeatOption } from "./schedule-recurrence.mjs?v=20261210-drop-build-rev";
 import { executeSchedule as executeScheduleApi } from "./schedule-execution.mjs?v=20261210-drop-build-rev";
+import { populateCategorySelect,categoryName } from "./categories.mjs?v=20261210-drop-build-rev";
 
 const TRANSCODE_DEPOSIT="Deposit";
 const TRANSCODE_WITHDRAWAL="Withdrawal";
@@ -191,7 +192,7 @@ function populateScheduleSelects() {
   setOptions("scheduleAccount",state.accounts??[],"ACCOUNTID","ACCOUNTNAME","","(No account)","No accounts available");
   setOptions("scheduleToAccount",state.accounts??[],"ACCOUNTID","ACCOUNTNAME","","(No account)","No accounts available");
   setOptions("schedulePayee",state.payees??[],"PAYEEID","PAYEENAME","-1","(No payee)","No payees available");
-  setOptions("scheduleCategory",state.categories??[],"CATEGID","CATEGNAME","","No category","No categories available");
+  populateCategorySelect("scheduleCategory",state.categories??[],{ emptyLabel:"No category",includeInactive:false });
 }
 
 function defaultCategoryForPayee(payeeId,payees,categories) {
@@ -668,7 +669,7 @@ function renderSchedules(schedules) {
     const actions=`<button type="button" class="editSchedule" data-bdid="${esc(schedule.BDID)}" title="Edit this schedule">Edit</button> ${toggleBtn} <button type="button" class="executeSchedule" data-bdid="${esc(schedule.BDID)}"${executable? "":" disabled"} title="${esc(executeTitle)}">Execute</button> <button type="button" class="deleteSchedule" data-bdid="${esc(schedule.BDID)}" title="Delete this schedule">Delete</button>${splitsBtn}`;
     const amount=Number(schedule.TRANSAMOUNT??0);
     const mainRow=`<tr><td>${esc(schedule.BDID)}</td><td>${getTypeBadge(schedule.TRANSCODE)}${isTransfer? ` <span class="muted">${esc(destination?.ACCOUNTNAME??"?")}</span>`:""}</td><td>${esc(fmtDate(schedule.TRANSDATE))}</td><td>${esc(account?.ACCOUNTNAME??schedule.ACCOUNTID)}</td><td>${esc(payee?.PAYEENAME??(Number(schedule.PAYEEID)<=0? "":schedule.PAYEEID))}</td><td class="num amount-cell"><span class="money-${amount>=0? "in":"out"}">${symbol}${esc(Math.abs(amount).toLocaleString(undefined,{ minimumFractionDigits:2,maximumFractionDigits:2 }))}</span></td><td>${esc(getRepeatText(schedule.REPEATS,schedule.NUMOCCURRENCES))}</td><td${isOverdue? ' style="color:#b42318;font-weight:600"':''}>${esc(fmtDate(nextDate))}</td><td>${getStatusBadge(schedule.STATUS)}</td><td><div class="row">${actions}</div></td></tr>`;
-    const detailRow=splits.length&&expanded? `<tr class="split-detail-row"><td colspan="10">${splitDetailHtml(schedule,splits,{ categoryById:indexBy(state.categories??[],"CATEGID"),symbol })}</td></tr>`:"";
+    const detailRow=splits.length&&expanded? `<tr class="split-detail-row"><td colspan="10">${splitDetailHtml(schedule,splits,{ categoryById:indexBy(state.categories??[],"CATEGID"),categories:state.categories??[],symbol })}</td></tr>`:"";
     return mainRow+detailRow;
   }).join("");
 }

@@ -5,6 +5,7 @@ import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmo
 import { renderMiniOverview } from "./summary.mjs?v=20261210-drop-build-rev";
 import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-drop-build-rev";
 import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261210-drop-build-rev";
+import { populateCategorySelect,categoryName } from "./categories.mjs?v=20261210-drop-build-rev";
 
 const SPLIT_COLLECTION="SPLITTRANSACTIONS_V1";
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;
@@ -116,7 +117,9 @@ function filterTransactions(transactions,{ query="",type="",account="",from="",t
     const date=fmtDate(t.TRANSDATE);
     if((from&&date<from)||(through&&date>through))
       return false;
-    return !q||[t.TRANSID,t.TRANSDATE,t.TRANSCODE,t.NOTES,t.TRANSAMOUNT,aidx.get(String(t.ACCOUNTID))?.ACCOUNTNAME,aidx.get(String(t.TOACCOUNTID))?.ACCOUNTNAME,pidx.get(String(t.PAYEEID))?.PAYEENAME,cidx.get(String(t.CATEGID))?.CATEGNAME].some(x => String(x??"").toLowerCase().includes(q));
+    // Search by category hierarchical path as well
+    const catPath=categoryName(t.CATEGID,categories,"");
+    return !q||[t.TRANSID,t.TRANSDATE,t.TRANSCODE,t.NOTES,t.TRANSAMOUNT,aidx.get(String(t.ACCOUNTID))?.ACCOUNTNAME,aidx.get(String(t.TOACCOUNTID))?.ACCOUNTNAME,pidx.get(String(t.PAYEEID))?.PAYEENAME,cidx.get(String(t.CATEGID))?.CATEGNAME,catPath].some(x => String(x??"").toLowerCase().includes(q));
   });
 }
 function renderTransactions() {
@@ -155,8 +158,9 @@ function renderTransactions() {
     const displayType=transfer? `Transfer · ${incomingTransfer? "In":"Out"}`:t.TRANSCODE;
     const payee=transfer? (incomingTransfer? `< ${a?.ACCOUNTNAME??t.ACCOUNTID}`:`> ${dest?.ACCOUNTNAME??t.TOACCOUNTID}`):p?.PAYEENAME??(Number(t.PAYEEID)<=0? "":t.PAYEEID);
     const chip=splitCount? `<br><span class="split-chip" title="${splitCount} split ${splitCount===1? "entry":"entries"}">Split ×${splitCount}</span>`:"";
-    const mainRow=`<tr><td>${esc(t.TRANSID)}</td><td>${esc(fmtDate(t.TRANSDATE))}</td><td><span class="type-badge ${typeClass}">${esc(displayType)}</span><br><span class="state-label ${statusClass}">${esc(t.DELETEDTIME? "Deleted":statuses[t.STATUS??""]??t.STATUS)}</span>${chip}</td><td>${account}</td><td>${esc(payee)}</td><td>${esc(c?.CATEGNAME??(Number(t.CATEGID)<=0? "":t.CATEGID))}</td><td class="num amount-cell">${amounts}</td><td>${esc(t.NOTES)}</td><td>${actions}</td></tr>`;
-    const detailRow=splitCount&&expandedSplits? `<tr class="split-detail-row"><td colspan="9">${splitDetailHtml(t,splits,{ categoryById:cats,symbol:sym })}</td></tr>`:"";
+    const categoryDisplay=categoryName(t.CATEGID,state.categories,"");
+    const mainRow=`<tr><td>${esc(t.TRANSID)}</td><td>${esc(fmtDate(t.TRANSDATE))}</td><td><span class="type-badge ${typeClass}">${esc(displayType)}</span><br><span class="state-label ${statusClass}">${esc(t.DELETEDTIME? "Deleted":statuses[t.STATUS??""]??t.STATUS)}</span>${chip}</td><td>${account}</td><td>${esc(payee)}</td><td>${esc(categoryDisplay||(Number(t.CATEGID)<=0? "":t.CATEGID))}</td><td class="num amount-cell">${amounts}</td><td>${esc(t.NOTES)}</td><td>${actions}</td></tr>`;
+    const detailRow=splitCount&&expandedSplits? `<tr class="split-detail-row"><td colspan="9">${splitDetailHtml(t,splits,{ categoryById:cats,categories:state.categories,symbol:sym })}</td></tr>`:"";
     return mainRow+detailRow;
   }).join("") : `<tr><td colspan="9" class="muted">No transactions match the current filters.</td></tr>`;
   $("txStatus").textContent=filters.from&&filters.through&&filters.from>filters.through? "The start date must not be after the end date.":`${rows.length} shown / ${state.transactions.length} loaded (including deleted)`;
@@ -214,7 +218,7 @@ function populateNewTx() {
   setOptions("newTxAccount",state.accounts,"ACCOUNTID","ACCOUNTNAME",'<option value="">Select an account</option>');
   setOptions("newTxDestination",state.accounts,"ACCOUNTID","ACCOUNTNAME",'<option value="">Select an account</option>');
   setOptions("txFilterAccount",state.accounts,"ACCOUNTID","ACCOUNTNAME",'<option value="">All accounts</option>');
-  setOptions("newTxCategory",state.categories,"CATEGID","CATEGNAME",'<option value="">No category</option>');
+  populateCategorySelect("newTxCategory",state.categories,{ emptyLabel:"No category",includeInactive:false });
   setOptions("newTxPayee",state.payees,"PAYEEID","PAYEENAME",'<option value="-1">(No payee)</option>');
   if(!$("newTxDate").value)
     $("newTxDate").value=localToday();

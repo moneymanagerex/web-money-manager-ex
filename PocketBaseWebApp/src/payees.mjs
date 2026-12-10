@@ -1,11 +1,17 @@
 import { state,$,esc,setStatus,indexBy,safeHttpUrl,newBusinessId } from "./core.mjs";
 import { api } from "./api.mjs?v=20261210-drop-build-rev";
 import { renderMiniOverview } from "./summary.mjs?v=20261210-drop-build-rev";
+import { populateCategorySelect,categoryName,categoryOptions } from "./categories.mjs?v=20261210-drop-build-rev";
 let reloadWorkspace;
 function renderReferenceData() {
   const cats=indexBy(state.categories,"CATEGID");
   const query=$("categorySearch")?.value.trim().toLowerCase()??"";
-  const rows=state.categories.filter(c => !query||[c.CATEGID,c.CATEGNAME,cats.get(String(c.PARENTID))?.CATEGNAME].some(v => String(v??"").toLowerCase().includes(query)));
+  // Search by ID, name, or hierarchical path
+  const rows=state.categories.filter(c => {
+    if(!query) return true;
+    const path=categoryName(c.CATEGID,state.categories,"").toLowerCase();
+    return [c.CATEGID,c.CATEGNAME,path,cats.get(String(c.PARENTID))?.CATEGNAME].some(v => String(v??"").toLowerCase().includes(query));
+  });
   const activeCategories=state.categories.filter(category => Number(category.ACTIVE)!==0);
   renderMiniOverview("categoriesMiniOverview",[
     { label:"Active",value:activeCategories.length },
@@ -13,7 +19,12 @@ function renderReferenceData() {
     { label:"Top-level",value:state.categories.length-state.categories.filter(category => Number(category.PARENTID)>0).length },
     { label:"Subcategories",value:state.categories.filter(category => Number(category.PARENTID)>0).length }
   ]);
-  $("categoriesBody").innerHTML=rows.length? rows.map(c => `<tr><td>${esc(c.CATEGID)}</td><td>${esc(c.CATEGNAME)}</td><td>${Number(c.PARENTID)>0? esc(cats.get(String(c.PARENTID))?.CATEGNAME??`Missing parent (${c.PARENTID})`):"—"}</td><td>${Number(c.ACTIVE)===0? "No":"Yes"}</td><td><button type="button" class="editCategory" data-id="${esc(c.id)}">Edit</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted">No categories match the search.</td></tr>`;
+  $("categoriesBody").innerHTML=rows.length? rows.map(c => {
+    // Show hierarchical path in the name column
+    const path=categoryName(c.CATEGID,state.categories,"");
+    const parentName=Number(c.PARENTID)>0? (cats.get(String(c.PARENTID))?.CATEGNAME??`Missing parent (${c.PARENTID})`):"—";
+    return `<tr><td>${esc(c.CATEGID)}</td><td>${esc(path||c.CATEGNAME)}</td><td>${esc(parentName)}</td><td>${Number(c.ACTIVE)===0? "No":"Yes"}</td><td><button type="button" class="editCategory" data-id="${esc(c.id)}">Edit</button></td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="muted">No categories match the search.</td></tr>`;
   $("categoriesStatus").textContent=`${rows.length} shown / ${state.categories.length} category record(s) loaded`;
   populateCategoryParents();
   populatePayeeCategories();
@@ -22,9 +33,15 @@ function renderReferenceData() {
 }
 function populateCategoryParents() {
   const select=$("categoryParent"), selected=select.value, currentId=$("categoryRecordId").value;
-  const options=state.categories.filter(category => category.id!==currentId)
-    .map(category => `<option value="${esc(category.CATEGID)}">${esc(category.CATEGNAME)} (${esc(category.CATEGID)})</option>`).join("");
-  select.innerHTML='<option value="-1">No parent</option>'+options;
+  // Use hierarchical category options for the parent selector
+  const options=categoryOptions(state.categories,{ includeInactive:true,showId:true })
+    .filter(opt => {
+      // Exclude the current category from its own parent options
+      const current=state.categories.find(c => c.id===currentId);
+      return !current || String(current.CATEGID)!==opt.value;
+    })
+    .map(opt => `<option value="${esc(opt.value)}">${esc(opt.label)}</option>`).join("");
+  select.innerHTML='<option value="-1">No parent (top-level)</option>'+options;
   if(selected&&[...select.options].some(option => option.value===selected)) select.value=selected;
 }
 function resetCategoryForm() {
@@ -74,14 +91,17 @@ function renderPayees() {
     { label:"With default category",value:payeesWithDefault },
     { label:"Without default",value:state.payees.length-payeesWithDefault }
   ]);
-  $("payeesBody").innerHTML=rows.length? rows.map(p => `<tr><td>${esc(p.PAYEEID)}</td><td>${esc(p.PAYEENAME)}</td><td>${esc(catsName(p.CATEGID))}</td><td>${esc(p.NUMBER)}</td><td>${Number(p.ACTIVE)===0? "No":"Yes"}</td><td>${safeHttpUrl(p.WEBSITE)? `<a href="${esc(safeHttpUrl(p.WEBSITE))}" target="_blank" rel="noopener noreferrer">${esc(p.WEBSITE)}</a>`:""}</td><td>${esc(p.NOTES)}</td><td><button type="button" class="editPayee" data-id="${esc(p.id)}">Edit</button></td></tr>`).join("") : `<tr><td colspan="8" class="muted">No payees match the search.</td></tr>`;
+  $("payeesBody").innerHTML=rows.length? rows.map(p => {
+    // Use hierarchical category path for display
+    const catDisplay=categoryName(p.CATEGID,state.categories,"");
+    const catText=Number(p.CATEGID)>0? (catDisplay||String(p.CATEGID)):"";
+    return `<tr><td>${esc(p.PAYEEID)}</td><td>${esc(p.PAYEENAME)}</td><td>${esc(catText)}</td><td>${esc(p.NUMBER)}</td><td>${Number(p.ACTIVE)===0? "No":"Yes"}</td><td>${safeHttpUrl(p.WEBSITE)? `<a href="${esc(safeHttpUrl(p.WEBSITE))}" target="_blank" rel="noopener noreferrer">${esc(p.WEBSITE)}</a>`:""}</td><td>${esc(p.NOTES)}</td><td><button type="button" class="editPayee" data-id="${esc(p.id)}">Edit</button></td></tr>`;
+  }).join("") : `<tr><td colspan="8" class="muted">No payees match the search.</td></tr>`;
   $("payeesStatus").textContent=`${rows.length} shown / ${state.payees.length} loaded`;
   document.querySelectorAll(".editPayee").forEach(button => button.addEventListener("click",() => editPayee(button.dataset.id)));
 }
 function populatePayeeCategories() {
-  const select=$("newPayeeCategory"),selected=select.value;
-  select.innerHTML='<option value="">No default category</option>'+state.categories.map(category => `<option value="${esc(category.CATEGID)}">${esc(category.CATEGNAME)} (${esc(category.CATEGID)})${Number(category.ACTIVE)===0? " · inactive":""}</option>`).join("");
-  if(selected&&[...select.options].some(option => option.value===selected)) select.value=selected;
+  populateCategorySelect("newPayeeCategory",state.categories,{ emptyLabel:"No default category",includeInactive:true,showId:true });
 }
 function resetPayeeForm() {
   $("newPayeeForm").reset();
@@ -110,10 +130,7 @@ function editPayee(id) {
   $("payeeFormPanel").scrollIntoView({ behavior:"smooth",block:"start" });
   setStatus("createPayeeStatus",`Editing MMEX payee ${payee.PAYEEID}. The existing ID will not change.`);
 }
-function catsName(id) {
-  const c=state.categories.find(x => String(x.CATEGID)===String(id));
-  return c? `${c.CATEGNAME} (${id})`:id??"";
-}
+// catsName is no longer used; categoryName from categories.mjs provides hierarchical display.
 export function initPayees(reload) {
   reloadWorkspace=reload;
   $("payeeSearch").addEventListener("input",renderPayees);

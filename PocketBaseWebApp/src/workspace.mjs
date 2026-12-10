@@ -9,6 +9,7 @@ import { initInvestments,renderInvestments,loadStockHistory,stockPositions } fro
 import { renderAssets,initAssets } from "./assets.mjs?v=20261210-drop-build-rev";
 import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-drop-build-rev";
 import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261210-drop-build-rev";
+import { categoryName } from "./categories.mjs?v=20261210-drop-build-rev";
 async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;
@@ -178,7 +179,9 @@ async function loadWorkspace() {
     const transfer=t.TRANSCODE==="Transfer",account=esc(aidx.get(String(t.ACCOUNTID))?.ACCOUNTNAME??t.ACCOUNTID);
     const typeClass=t.TRANSCODE==="Deposit"? "type-deposit":t.TRANSCODE==="Withdrawal"? "type-withdrawal":t.TRANSCODE==="Transfer"? "type-transfer":"type-other";
     const payee=transfer? `> ${aidx.get(String(t.TOACCOUNTID))?.ACCOUNTNAME??t.TOACCOUNTID}`:pidx.get(String(t.PAYEEID))?.PAYEENAME??(Number(t.PAYEEID)<=0? "":t.PAYEEID);
-    return `<tr><td>${esc(fmtDate(t.TRANSDATE))}</td><td>${esc(payee)}</td><td>${esc(cidx.get(String(t.CATEGID))?.CATEGNAME??(Number(t.CATEGID)<=0? "":t.CATEGID))}</td><td>${account}</td><td><span class="type-badge ${typeClass}">${esc(t.TRANSCODE)}</span></td><td class="num amount-cell">${amounts}</td></tr>`;
+    const catDisplay=categoryName(t.CATEGID,state.categories,"");
+    const catText=catDisplay||(Number(t.CATEGID)<=0? "":String(t.CATEGID));
+    return `<tr><td>${esc(fmtDate(t.TRANSDATE))}</td><td>${esc(payee)}</td><td>${esc(catText)}</td><td>${account}</td><td><span class="type-badge ${typeClass}">${esc(t.TRANSCODE)}</span></td><td class="num amount-cell">${amounts}</td></tr>`;
   }).join(""): `<tr><td colspan="6"><div class="empty-state muted">No transactions yet. Add a withdrawal, deposit or transfer from Transactions.</div></td></tr>`;
   $("recentStatus").textContent=`Latest ${recent.length} of ${active.length} active transactions`;
   await loadSchedules();
