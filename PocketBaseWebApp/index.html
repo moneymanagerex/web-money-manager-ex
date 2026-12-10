@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css?v=20261209-asset-fix">
 </head>
 <body>
-<header class="brandline"><h1>PocketMMEX</h1><span class="muted">PocketBase</span></header>
+<header class="brandline"><h1>PocketMMEX</h1><span class="muted">PocketBase</span><span id="buildRevision" class="build-revision hidden"></span></header>
 
 <section id="instanceScreen" class="card hidden">
  <h2>Choose PocketBase instance</h2>
@@ -196,5 +196,6 @@
   </div>
  </div>
 </main>
+<script>window.__MMEX_BUILD_SHA__="{{ site.github.build_revision }}";</script>
 <script type="module" src="src/app.mjs?v=20261209-asset-fix"></script>
 </body></html>

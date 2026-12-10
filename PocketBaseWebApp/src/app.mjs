@@ -10,6 +10,20 @@ import { resetScheduleForm } from "./schedules.mjs?v=20261209-asset-fix";
 import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261209-asset-fix";
 import "./setup.mjs?v=20261209-asset-fix";
 initWorkspace();
+
+// --- Build revision display ---
+(function renderBuildRevision() {
+  const el = document.getElementById("buildRevision");
+  if (!el) return;
+  // Jekyll replaces {{ site.github.build_revision }} with the full SHA.
+  // When served outside Jekyll the template tag remains literal — skip it.
+  const raw = window.__MMEX_BUILD_SHA__;
+  if (!raw || raw.includes("{{") || raw.length < 7) return;
+  const sha = raw.trim().slice(0, 7);
+  const repoUrl = "https://github.com/moneymanagerex/web-money-manager-ex";
+  el.innerHTML = `<a href="${repoUrl}/commit/${sha}" target="_blank" rel="noopener" title="View commit ${raw.trim()}">${sha}</a>`;
+  el.classList.remove("hidden");
+})();
 const HEALTH_TIMEOUT = 5000;
 async function chooseInstance(value) {
   const base=normalizeUrl(value);
