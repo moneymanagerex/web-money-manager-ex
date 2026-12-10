@@ -1,10 +1,10 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261209-asset-fix";
-import { runBatch,assertBatchFits } from "./batch.mjs?v=20261209-asset-fix";
-import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261209-asset-fix";
-import { renderMiniOverview } from "./summary.mjs?v=20261209-asset-fix";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261209-asset-fix";
-import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261209-asset-fix";
+import { api,fetchRecords } from "./api.mjs?v=20261209-currency-sort";
+import { runBatch,assertBatchFits } from "./batch.mjs?v=20261209-currency-sort";
+import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261209-currency-sort";
+import { renderMiniOverview } from "./summary.mjs?v=20261209-currency-sort";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261209-currency-sort";
+import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261209-currency-sort";
 
 const SPLIT_COLLECTION="SPLITTRANSACTIONS_V1";
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;

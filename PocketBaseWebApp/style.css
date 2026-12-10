@@ -199,6 +199,8 @@ form { display: grid; max-width: 640px; gap: 14px; }
 .warning, .success { padding: 11px 14px; border-left: 3px solid #d99a20; border-radius: 7px; background: color-mix(in srgb, #d99a20 9%, var(--surface)); }
 .success { border-color: #16834a; background: color-mix(in srgb, #16834a 9%, var(--surface)); }
 .pill { padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); font-size: .8rem; }
+.pill-muted { opacity: .7; font-style: italic; }
+.row-unused td:first-child { opacity: .6; }
 
 .view-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 4px; }
 .view-head h2 { margin: 0 0 4px; }

@@ -1,6 +1,6 @@
 import { state, $, esc, setStatus, newBusinessId } from "./core.mjs";
-import { api, fetchRecords } from "./api.mjs?v=20261209-asset-fix";
-import { renderMiniOverview } from "./summary.mjs?v=20261209-asset-fix";
+import { api, fetchRecords } from "./api.mjs?v=20261209-currency-sort";
+import { renderMiniOverview } from "./summary.mjs?v=20261209-currency-sort";
 
 let reloadWorkspace;
 
@@ -93,9 +93,14 @@ export function renderCurrencies() {
   const currencyIds = new Set(state.currencies.map(currency => Number(currency.CURRENCYID)));
   const settable = canSetBaseCurrency(baseRows, currencyIds);
   const baseCurrency=state.currencies.find(currency => Number(currency.CURRENCYID)===baseId);
+  const usedCurrencyIds = new Set([
+    ...state.accounts.filter(a => a.STATUS !== "Closed").map(a => Number(a.CURRENCYID)),
+    ...(state.assets ?? []).map(a => Number(a.CURRENCYID))
+  ].filter(id => Number.isSafeInteger(id) && id > 0));
+  const usedCount = state.currencies.filter(c => usedCurrencyIds.has(Number(c.CURRENCYID))).length;
   renderMiniOverview("currenciesMiniOverview",[
     { label:"Base currency",value:baseCurrency?.CURRENCYNAME??(baseId? `Missing ${baseId}`:"Not set") },
-    { label:"Total currencies",value:state.currencies.length },
+    { label:"In use",value:`${usedCount} of ${state.currencies.length}` },
     { label:"Fiat",value:state.currencies.filter(currency => currency.CURRENCY_TYPE==="Fiat").length },
     { label:"Crypto",value:state.currencies.filter(currency => currency.CURRENCY_TYPE==="Crypto").length }
   ]);
@@ -105,16 +110,29 @@ export function renderCurrencies() {
       (!query || [currency.CURRENCYNAME, currency.CURRENCY_SYMBOL, currency.CURRENCY_TYPE, currency.PFX_SYMBOL, currency.SFX_SYMBOL, String(currency.CURRENCYID ?? "")]
         .some(value => String(value ?? "").toLowerCase().includes(query)))
     )
-    .sort((a, b) => String(a.CURRENCYNAME ?? "").localeCompare(String(b.CURRENCYNAME ?? "")));
+    .sort((a, b) => {
+      const aId = Number(a.CURRENCYID);
+      const bId = Number(b.CURRENCYID);
+      // Base currency always first
+      if (aId === baseId && bId !== baseId) return -1;
+      if (bId === baseId && aId !== baseId) return 1;
+      // Used currencies before unused
+      const aUsed = usedCurrencyIds.has(aId) ? 0 : 1;
+      const bUsed = usedCurrencyIds.has(bId) ? 0 : 1;
+      if (aUsed !== bUsed) return aUsed - bUsed;
+      // Alphabetical within each group
+      return String(a.CURRENCYNAME ?? "").localeCompare(String(b.CURRENCYNAME ?? ""));
+    });
   $("currenciesBody").innerHTML = rows.length ? rows.map(currency => {
     const isBase = Number(currency.CURRENCYID) === baseId;
+    const isInUse = usedCurrencyIds.has(Number(currency.CURRENCYID));
     const rate = Number(currency.BASECONVRATE);
     const rateLabel = isBase ? "—"
       : rate > 0 && Number.isFinite(rate) ? `1 ${esc(currency.CURRENCY_SYMBOL)} = ${rate} ${baseCurrency?.CURRENCY_SYMBOL ?? "base"}`
       : esc(currency.BASECONVRATE ?? "?");
     const prefixSuffix = [currency.PFX_SYMBOL, currency.SFX_SYMBOL].filter(Boolean).join(" … ") || "—";
-    return `<tr>
-    <td><strong>${esc(currency.CURRENCYNAME)}</strong>${isBase ? ' <span class="pill">Base</span>' : ""}</td>
+    return `<tr${!isInUse && !isBase ? ' class="row-unused"' : ""}>
+    <td><strong>${esc(currency.CURRENCYNAME)}</strong>${isBase ? ' <span class="pill">Base</span>' : ""}${!isInUse && !isBase ? ' <span class="pill pill-muted">Unused</span>' : ""}</td>
     <td>${esc(currency.CURRENCY_SYMBOL)}</td>
     <td><span class="currency-type-label currency-type-${esc(currency.CURRENCY_TYPE)}">${esc(currency.CURRENCY_TYPE)}</span></td>
     <td class="num">${rateLabel}</td>
@@ -126,9 +144,10 @@ export function renderCurrencies() {
     <button type="button" class="setBaseCurrency" data-id="${esc(currency.id)}">Set base</button>` : ""}</td>
   </tr>`; }).join("") : `<tr><td colspan="8" class="muted">No currencies match the search.</td></tr>`;
   const filtered = rows.length !== state.currencies.length;
+  const unusedTotal = state.currencies.length - usedCount;
   $("currenciesStatus").textContent = filtered
-    ? `${rows.length} of ${state.currencies.length} currencies`
-    : `${state.currencies.length} currencies`;
+    ? `${rows.length} of ${state.currencies.length} currencies (${usedCount} in use)`
+    : `${state.currencies.length} currencies · ${usedCount} in use${unusedTotal ? `, ${unusedTotal} unused` : ""}`;
   const baseStatus = $("currencyBaseStatus");
   if (baseStatus) baseStatus.textContent = baseCurrencyText();
   document.querySelectorAll(".editCurrency").forEach(button => button.addEventListener("click", () => editCurrency(button.dataset.id)));
