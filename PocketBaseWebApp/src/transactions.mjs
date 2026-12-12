@@ -6,6 +6,7 @@ import { renderMiniOverview } from "./summary.mjs?v=20261210-drop-build-rev";
 import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-drop-build-rev";
 import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261210-drop-build-rev";
 import { populateCategorySelect,categoryName } from "./categories.mjs?v=20261210-drop-build-rev";
+import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261210-drop-build-rev";
 
 const SPLIT_COLLECTION="SPLITTRANSACTIONS_V1";
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;
@@ -136,6 +137,13 @@ function renderTransactions() {
     { label:"Net (base)",value:Number.isFinite(baseTotal)? `${baseCur?.CURRENCY_SYMBOL||""} ${baseTotal.toLocaleString(undefined,{ minimumFractionDigits:2, maximumFractionDigits:2 })}`:"—"}
   ],"Counts follow the current filters; net excludes void, deleted and future-dated transactions and is converted to base currency.");
   const accounts=indexBy(state.accounts,"ACCOUNTID"),payees=indexBy(state.payees,"PAYEEID"),cats=indexBy(state.categories,"CATEGID");
+  // Build transaction display indexes for resolving business activity types (stock/asset links)
+  const displayIndexes=buildTransactionDisplayIndexes(
+    state.transactionLinks||[],
+    state.shareInfo||[],
+    state.stocks||[],
+    state.assets||[]
+  );
   $("txBody").innerHTML=rows.length? rows.map(t => {
     const a=accounts.get(String(t.ACCOUNTID)),dest=accounts.get(String(t.TOACCOUNTID)),p=payees.get(String(t.PAYEEID)),c=cats.get(String(t.CATEGID));
     const txCurrency=a? currencies.get(String(a.CURRENCYID)):null;
@@ -154,12 +162,19 @@ function renderTransactions() {
     const amounts=parts.map(part => `<span class="money-${part.tone}">${sym}${esc(part.text)}</span>`).join(" ");
     const statusClass=t.DELETEDTIME? "state-deleted":t.STATUS==="R"? "state-reconciled":t.STATUS==="V"? "state-void":"state-open";
     const incomingTransfer=transfer&&selectedAccount&&String(t.TOACCOUNTID)===selectedAccount;
-    const typeClass=transfer?(incomingTransfer? "type-deposit":"type-withdrawal"):t.TRANSCODE==="Deposit"? "type-deposit":t.TRANSCODE==="Withdrawal"? "type-withdrawal":"type-other";
-    const displayType=transfer? `Transfer · ${incomingTransfer? "In":"Out"}`:t.TRANSCODE;
+    // Resolve display type from linked business activities (stock/asset) or fall back to TRANSCODE
+    const displayInfo=resolveTransactionDisplay(t,displayIndexes);
+    const hasBusinessActivity=displayInfo.displayType!==t.TRANSCODE;
+    // For transfers without business activity, maintain the In/Out direction display
+    const typeClass=hasBusinessActivity? displayInfo.cssClass:
+                    transfer?(incomingTransfer? "type-deposit":"type-withdrawal"):displayInfo.cssClass;
+    const displayType=hasBusinessActivity? displayInfo.displayType:
+                      transfer? `Transfer · ${incomingTransfer? "In":"Out"}`:t.TRANSCODE;
+    const displayContext=displayInfo.context? `<br><small class="muted" title="${esc(displayInfo.underlyingType)} underlying type">${esc(displayInfo.context)}</small>`:"";
     const payee=transfer? (incomingTransfer? `< ${a?.ACCOUNTNAME??t.ACCOUNTID}`:`> ${dest?.ACCOUNTNAME??t.TOACCOUNTID}`):p?.PAYEENAME??(Number(t.PAYEEID)<=0? "":t.PAYEEID);
     const chip=splitCount? `<br><span class="split-chip" title="${splitCount} split ${splitCount===1? "entry":"entries"}">Split ×${splitCount}</span>`:"";
     const categoryDisplay=categoryName(t.CATEGID,state.categories,"");
-    const mainRow=`<tr><td>${esc(t.TRANSID)}</td><td>${esc(fmtDate(t.TRANSDATE))}</td><td><span class="type-badge ${typeClass}">${esc(displayType)}</span><br><span class="state-label ${statusClass}">${esc(t.DELETEDTIME? "Deleted":statuses[t.STATUS??""]??t.STATUS)}</span>${chip}</td><td>${account}</td><td>${esc(payee)}</td><td>${esc(categoryDisplay||(Number(t.CATEGID)<=0? "":t.CATEGID))}</td><td class="num amount-cell">${amounts}</td><td>${esc(t.NOTES)}</td><td>${actions}</td></tr>`;
+    const mainRow=`<tr><td>${esc(t.TRANSID)}</td><td>${esc(fmtDate(t.TRANSDATE))}</td><td><span class="type-badge ${typeClass}">${esc(displayType)}</span>${displayContext}<br><span class="state-label ${statusClass}">${esc(t.DELETEDTIME? "Deleted":statuses[t.STATUS??""]??t.STATUS)}</span>${chip}</td><td>${account}</td><td>${esc(payee)}</td><td>${esc(categoryDisplay||(Number(t.CATEGID)<=0? "":t.CATEGID))}</td><td class="num amount-cell">${amounts}</td><td>${esc(t.NOTES)}</td><td>${actions}</td></tr>`;
     const detailRow=splitCount&&expandedSplits? `<tr class="split-detail-row"><td colspan="9">${splitDetailHtml(t,splits,{ categoryById:cats,categories:state.categories,symbol:sym })}</td></tr>`:"";
     return mainRow+detailRow;
   }).join("") : `<tr><td colspan="9" class="muted">No transactions match the current filters.</td></tr>`;

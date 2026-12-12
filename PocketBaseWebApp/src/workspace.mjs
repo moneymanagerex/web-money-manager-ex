@@ -10,6 +10,7 @@ import { renderAssets,initAssets } from "./assets.mjs?v=20261210-drop-build-rev"
 import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-drop-build-rev";
 import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261210-drop-build-rev";
 import { categoryName } from "./categories.mjs?v=20261210-drop-build-rev";
+import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261210-drop-build-rev";
 async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;
@@ -171,17 +172,28 @@ async function loadWorkspace() {
   populateNewTx();
   renderTransactions();
   populateAccountCurrencies();
+  // Build transaction display indexes for resolving business activity types
+  const displayIndexes=buildTransactionDisplayIndexes(
+    state.transactionLinks||[],
+    state.shareInfo||[],
+    state.stocks||[],
+    state.assets||[]
+  );
   const recent=[...active].sort((a,b) => String(b.TRANSDATE||"").localeCompare(String(a.TRANSDATE||""))).slice(0,10);
   $("recentBody").innerHTML=recent.length? recent.map(t => {
     const txAccount=aidx.get(String(t.ACCOUNTID));
     const txCurrency=txAccount? accountCurrencies.get(String(txAccount.CURRENCYID)):null;
     const amounts=transactionAmountParts(t).map(part => `<span class="money-${part.tone}">${txCurrency? `${txCurrency.CURRENCY_SYMBOL||txCurrency.CURRENCYNAME} `:""}${esc(part.text)}</span>`).join(" ");
     const transfer=t.TRANSCODE==="Transfer",account=esc(aidx.get(String(t.ACCOUNTID))?.ACCOUNTNAME??t.ACCOUNTID);
-    const typeClass=t.TRANSCODE==="Deposit"? "type-deposit":t.TRANSCODE==="Withdrawal"? "type-withdrawal":t.TRANSCODE==="Transfer"? "type-transfer":"type-other";
+    // Resolve display type from linked business activities
+    const displayInfo=resolveTransactionDisplay(t,displayIndexes);
+    const typeClass=displayInfo.cssClass;
+    const displayType=displayInfo.displayType;
+    const displayContext=displayInfo.context? ` <small class="muted">${esc(displayInfo.context)}</small>`:"";
     const payee=transfer? `> ${aidx.get(String(t.TOACCOUNTID))?.ACCOUNTNAME??t.TOACCOUNTID}`:pidx.get(String(t.PAYEEID))?.PAYEENAME??(Number(t.PAYEEID)<=0? "":t.PAYEEID);
     const catDisplay=categoryName(t.CATEGID,state.categories,"");
     const catText=catDisplay||(Number(t.CATEGID)<=0? "":String(t.CATEGID));
-    return `<tr><td>${esc(fmtDate(t.TRANSDATE))}</td><td>${esc(payee)}</td><td>${esc(catText)}</td><td>${account}</td><td><span class="type-badge ${typeClass}">${esc(t.TRANSCODE)}</span></td><td class="num amount-cell">${amounts}</td></tr>`;
+    return `<tr><td>${esc(fmtDate(t.TRANSDATE))}</td><td>${esc(payee)}</td><td>${esc(catText)}</td><td>${account}</td><td><span class="type-badge ${typeClass}">${esc(displayType)}</span>${displayContext}</td><td class="num amount-cell">${amounts}</td></tr>`;
   }).join(""): `<tr><td colspan="6"><div class="empty-state muted">No transactions yet. Add a withdrawal, deposit or transfer from Transactions.</div></td></tr>`;
   $("recentStatus").textContent=`Latest ${recent.length} of ${active.length} active transactions`;
   await loadSchedules();
