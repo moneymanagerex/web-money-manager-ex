@@ -163,7 +163,7 @@ function assetActivity(asset,transactions,accounts,payees,categories,currencies)
     const category=categories.get(String(transaction.CATEGID))?.CATEGNAME;
     const amount=transactionAmountParts(transaction,String(transaction.ACCOUNTID))[0];
     const status=transaction.DELETEDTIME?"Deleted":transaction.STATUS==="V"?"Void":transaction.STATUS==="R"?"Reconciled":"";
-    const label=selfTrx? "Reval":transaction.TRANSCODE;
+    const label=selfTrx? "Reval":transaction.TRANSCODE==="Withdrawal"? "Acquire":transaction.TRANSCODE==="Deposit"? "Dispose":"Transfer";
     return `<li><time>${esc(fmtDate(transaction.TRANSDATE))}</time><span class="trade-action">${esc(label)}${status?` · ${esc(status)}`:""}</span><span>${esc(payee||category||acct?.ACCOUNTNAME||"Transaction")}</span><span class="money-${amount.tone}">${esc(amount.text)} ${esc(cur?.CURRENCY_SYMBOL||cur?.CURRENCYNAME||"")}</span></li>`;
   });
   // Build summary: net cost + revaluation context
