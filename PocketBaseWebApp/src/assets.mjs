@@ -67,7 +67,7 @@ function computeCurrentValue(asset,linkIndex) {
   const today=new Date().toISOString().slice(0,10);
   const daysBetween=(from,to)=>Math.round((new Date(to).getTime()-new Date(from).getTime())/86400000);
   const applyChange=(value,fromDate,toDate)=>{
-    if(sign===0||!Number.isFinite(value)||value<=0)
+    if(sign===0||!Number.isFinite(value)||value===0)
       return value;
     const days=daysBetween(fromDate,toDate);
     if(days<=0)
@@ -79,31 +79,43 @@ function computeCurrentValue(asset,linkIndex) {
   const trxRows=linkIndex.get(String(asset.ASSETID))??[];
   if(!trxRows.length)
     return applyChange(storedValue,startStr,today);
-  // Full simulation: iterate transactions, track cost basis and market value
-  let costBasis=storedValue,marketValue=storedValue;
-  let lastDate=startStr;
+  // Full simulation following MMEX AssetModel::get_data_value_date():
+  // When transactions exist, balance starts at 0 (storedValue is NOT used as base
+  // because MMEX update_asset_value() keeps VALUE synced with linked transactions;
+  // the VALUE field already reflects all transaction contributions).
+  // Value change only applies from the FIRST transaction date forward.
+  let costBasis=0,marketValue=0;
+  let lastDate=null;
   for(const trx of trxRows) {
     const trxDate=String(trx.TRANSDATE??"");
-    if(trxDate<=lastDate)
-      continue;
-    marketValue=applyChange(marketValue,lastDate,trxDate);
-    lastDate=trxDate;
+    if(lastDate!==null) {
+      if(trxDate>lastDate) {
+        marketValue=applyChange(marketValue,lastDate,trxDate);
+        lastDate=trxDate;
+      }
+    } else {
+      lastDate=trxDate;
+    }
     const accountId=String(trx.ACCOUNTID),toAccountId=String(trx.TOACCOUNTID??"");
     const amount=Number(trx.TRANSAMOUNT)||0;
     const isSelfTransfer=trx.TRANSCODE==="Transfer"&&accountId===toAccountId;
     if(isSelfTransfer) {
+      // Self-transfer revaluation: set market value to TOTRANSAMOUNT
       const toAmount=Number(trx.TOTRANSAMOUNT);
       if(Number.isFinite(toAmount))
         marketValue=toAmount;
     } else if(trx.TRANSCODE==="Withdrawal") {
+      // Withdrawal from checking account → money flows into asset
       costBasis+=amount;
       marketValue+=amount;
     } else if(trx.TRANSCODE==="Deposit") {
+      // Deposit to checking account → money flows out of asset
       costBasis-=amount;
       marketValue-=amount;
     }
   }
-  marketValue=applyChange(marketValue,lastDate,today);
+  if(lastDate!==null)
+    marketValue=applyChange(marketValue,lastDate,today);
   return marketValue;
 }
 function valueChangeHtml(asset,currency) {
