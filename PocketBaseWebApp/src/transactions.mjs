@@ -1,12 +1,12 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261210-drop-build-rev";
-import { runBatch,assertBatchFits } from "./batch.mjs?v=20261210-drop-build-rev";
-import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261210-drop-build-rev";
-import { renderMiniOverview } from "./summary.mjs?v=20261210-drop-build-rev";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-drop-build-rev";
-import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261210-drop-build-rev";
-import { populateCategorySelect,categoryName } from "./categories.mjs?v=20261210-drop-build-rev";
-import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261210-drop-build-rev";
+import { api,fetchRecords } from "./api.mjs?v=20261210-asset-type-align";
+import { runBatch,assertBatchFits } from "./batch.mjs?v=20261210-asset-type-align";
+import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261210-asset-type-align";
+import { renderMiniOverview } from "./summary.mjs?v=20261210-asset-type-align";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-asset-type-align";
+import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261210-asset-type-align";
+import { populateCategorySelect,categoryName } from "./categories.mjs?v=20261210-asset-type-align";
+import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261210-asset-type-align";
 
 const SPLIT_COLLECTION="SPLITTRANSACTIONS_V1";
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;
@@ -108,11 +108,20 @@ const statuses={ "": "Unreconciled",R: "Reconciled",V: "Void",F: "Follow up",D: 
 const timestamp=() => new Date().toISOString().replace("T"," ").slice(0,19);
 const txPath=id => "/api/collections/CHECKINGACCOUNT_V1/records"+(id? "/"+encodeURIComponent(id):"");
 
-function filterTransactions(transactions,{ query="",type="",account="",from="",through="",showDeleted=false },accounts,payees,categories) {
+const BUSINESS_TYPES=new Set(["Acquire","Dispose","Reval","Buy","Sell"]);
+function filterTransactions(transactions,{ query="",type="",account="",from="",through="",showDeleted=false },accounts,payees,categories,displayIndexes) {
   const aidx=indexBy(accounts,"ACCOUNTID"),pidx=indexBy(payees,"PAYEEID"),cidx=indexBy(categories,"CATEGID"),q=query.trim().toLowerCase();
   return transactions.filter(t => {
-    if((!showDeleted&&t.DELETEDTIME)||(type&&t.TRANSCODE!==type))
+    if(!showDeleted&&t.DELETEDTIME)
       return false;
+    if(type&&BUSINESS_TYPES.has(type)) {
+      // Business activity type filter — resolve via display indexes
+      const display=resolveTransactionDisplay(t,displayIndexes||{});
+      if(display.displayType!==type)
+        return false;
+    } else if(type&&t.TRANSCODE!==type) {
+      return false;
+    }
     if(account&&String(t.ACCOUNTID)!==account&&String(t.TOACCOUNTID)!==account)
       return false;
     const date=fmtDate(t.TRANSDATE);
@@ -125,7 +134,14 @@ function filterTransactions(transactions,{ query="",type="",account="",from="",t
 }
 function renderTransactions() {
   const filters={ query: $("txSearch").value,type: $("txType").value,account: $("txFilterAccount").value,from: $("txFrom").value,through: $("txThrough").value,showDeleted: $("txShowDeleted").checked };
-  const rows=filterTransactions(state.transactions,filters,state.accounts,state.payees,state.categories);
+  // Build transaction display indexes for resolving business activity types (stock/asset links)
+  const displayIndexes=buildTransactionDisplayIndexes(
+    state.transactionLinks||[],
+    state.shareInfo||[],
+    state.stocks||[],
+    state.assets||[]
+  );
+  const rows=filterTransactions(state.transactions,filters,state.accounts,state.payees,state.categories,displayIndexes);
   const currencies=indexBy(state.currencies,"CURRENCYID");
   const baseCur=currencies.get(String(baseCurrencyId(state.baseCurrencyInfo)));
   const baseTotal=filteredNetBase(rows,state.accounts,state.currencies);
@@ -137,13 +153,6 @@ function renderTransactions() {
     { label:"Net (base)",value:Number.isFinite(baseTotal)? `${baseCur?.CURRENCY_SYMBOL||""} ${baseTotal.toLocaleString(undefined,{ minimumFractionDigits:2, maximumFractionDigits:2 })}`:"—"}
   ],"Counts follow the current filters; net excludes void, deleted and future-dated transactions and is converted to base currency.");
   const accounts=indexBy(state.accounts,"ACCOUNTID"),payees=indexBy(state.payees,"PAYEEID"),cats=indexBy(state.categories,"CATEGID");
-  // Build transaction display indexes for resolving business activity types (stock/asset links)
-  const displayIndexes=buildTransactionDisplayIndexes(
-    state.transactionLinks||[],
-    state.shareInfo||[],
-    state.stocks||[],
-    state.assets||[]
-  );
   $("txBody").innerHTML=rows.length? rows.map(t => {
     const a=accounts.get(String(t.ACCOUNTID)),dest=accounts.get(String(t.TOACCOUNTID)),p=payees.get(String(t.PAYEEID)),c=cats.get(String(t.CATEGID));
     const txCurrency=a? currencies.get(String(a.CURRENCYID)):null;

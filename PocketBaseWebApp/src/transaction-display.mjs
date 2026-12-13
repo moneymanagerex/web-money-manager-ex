@@ -107,7 +107,7 @@ function resolveTransactionDisplay(transaction, {
     
     if (isSelfTransfer) {
       return {
-        displayType: "Revaluation",
+        displayType: "Reval",
         cssClass: "type-other",
         context: assetName ? `${assetName}` : null,
         underlyingType: transaction.TRANSCODE
@@ -117,14 +117,14 @@ function resolveTransactionDisplay(transaction, {
     // Determine activity type from TRANSCODE
     if (transaction.TRANSCODE === "Withdrawal") {
       return {
-        displayType: "Buy",
+        displayType: "Acquire",
         cssClass: "type-withdrawal",
         context: assetName ? `${assetName}` : null,
         underlyingType: transaction.TRANSCODE
       };
     } else if (transaction.TRANSCODE === "Deposit") {
       return {
-        displayType: "Sell",
+        displayType: "Dispose",
         cssClass: "type-deposit",
         context: assetName ? `${assetName}` : null,
         underlyingType: transaction.TRANSCODE
@@ -132,7 +132,7 @@ function resolveTransactionDisplay(transaction, {
     } else {
       // Transfer to another account (not self-transfer)
       return {
-        displayType: "Asset Transfer",
+        displayType: "Transfer",
         cssClass: "type-transfer",
         context: assetName ? `${assetName}` : null,
         underlyingType: transaction.TRANSCODE

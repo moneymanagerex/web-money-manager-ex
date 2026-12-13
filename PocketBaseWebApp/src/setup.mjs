@@ -1,9 +1,9 @@
 import { state,$,setStatus,esc,showScreen } from "./core.mjs";
-import { api } from "./api.mjs?v=20261210-drop-build-rev";
-import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261210-drop-build-rev";
-import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261210-drop-build-rev";
-import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261210-drop-build-rev";
-import { ensureBatchEnabled } from "./batch.mjs?v=20261210-drop-build-rev";
+import { api } from "./api.mjs?v=20261210-asset-type-align";
+import { readSchemaVersion,checkSchemaVersion,ensureSchemaFields,markSchemaVersion } from "./schema.mjs?v=20261210-asset-type-align";
+import { seedDefaults,loadDefaultData } from "./seed.mjs?v=20261210-asset-type-align";
+import { MMEX_COLLECTIONS,listCollections,loadBundledSchema,inspectReset,resetCollections } from "./schema-reset.mjs?v=20261210-asset-type-align";
+import { ensureBatchEnabled } from "./batch.mjs?v=20261210-asset-type-align";
 let resetPreview=null;
 function clearResetPreview() {
   resetPreview=null;
