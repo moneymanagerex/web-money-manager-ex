@@ -21,8 +21,14 @@ function tokenKey() {
 }
 function showScreen(name) {
   ["instanceScreen","loginScreen","adminScreen","workspace"].forEach(id => $(id).classList.toggle("hidden",id!==name));
-  if(name==="loginScreen")
+  if(name==="loginScreen") {
     $("loginInstance").textContent=state.base||"No instance selected";
+    // Show connection indicator on login screen
+    const connEl = document.getElementById("loginConnectionStatus");
+    if (connEl) {
+      connEl.textContent = state.base ? "Connected to " + state.base : "";
+    }
+  }
   if(name==="adminScreen")
     $("adminInstance").textContent=state.base||"No instance selected";
 }

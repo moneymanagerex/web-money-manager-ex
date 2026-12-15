@@ -10,6 +10,22 @@ import { resetScheduleForm } from "./schedules.mjs?v=20261210-asset-type-align";
 import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261210-asset-type-align";
 import "./setup.mjs?v=20261210-asset-type-align";
 initWorkspace();
+
+// Password visibility toggles
+function initPasswordToggles() {
+  document.querySelectorAll(".password-toggle").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const input = btn.parentElement.querySelector("input");
+      if (!input) return;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.classList.toggle("revealed", show);
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      btn.title = show ? "Hide password" : "Show password";
+    });
+  });
+}
+initPasswordToggles();
 const HEALTH_TIMEOUT = 5000;
 async function chooseInstance(value) {
   const base=normalizeUrl(value);
@@ -130,15 +146,15 @@ function logout(showLogin=true) {
   }
 }
 $("logout").addEventListener("click",()=>logout(true));
-$("copyInstanceUrl").addEventListener("click",async()=>{
+function copyInstanceUrl(btn) {
   if(!state.base) return;
-  try {
-    await navigator.clipboard.writeText(state.base);
-    const btn=$("copyInstanceUrl");
+  navigator.clipboard.writeText(state.base).then(() => {
     btn.textContent="Copied";
-    setTimeout(()=>{btn.textContent="Copy URL"},1500);
-  } catch(_) {}
-});
+    setTimeout(()=>{btn.textContent=btn.id==="loginCopyInstance"?"Copy":"Copy URL"},1500);
+  }).catch(()=>{});
+}
+$("copyInstanceUrl").addEventListener("click",function(){copyInstanceUrl(this)});
+$("loginCopyInstance").addEventListener("click",function(){copyInstanceUrl(this)});
 function showCheckingFeedback() {
   $("connectionStatus").textContent="Checking…";
   $("connectionStatus").className="hint status muted";
