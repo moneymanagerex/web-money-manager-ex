@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Fallback redirect for no-JS / slow-script scenarios.
+       JS overrides this via remove() + location.replace() after SDK init. -->
+  <meta http-equiv="refresh" content="5; url=PocketBaseWebApp/">
 
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-BYSBS45NEY"></script>
@@ -15,24 +18,88 @@
     });
   </script>
 
-  <!-- Amplitude -->
-  <script src="https://cdn.amplitude.com/libs/analytics-browser-2.25.0-min.js.gz"></script>
-  <script>
-    window.amplitude.init('3f2dd4d1d882bfb536beac59047fb574', {
-      defaultTracking: {
-        pageViews: true,
-        sessions: true
-      }
-    });
-  </script>
-
-  <meta http-equiv="refresh" content="0; url=PocketBaseWebApp/">
-
   <title>PocketMMEX — MMEX Web</title>
 </head>
 <body>
   <p>
     <a href="PocketBaseWebApp/">Open PocketMMEX</a>
   </p>
+  <script type="module">
+    // ── Privacy-conscious Amplitude acquisition analytics ──
+    // Root page only: page views, sessions, and UTM attribution.
+    // No Session Replay, no element/form tracking, no user identity.
+
+    // Amplitude ingestion key — public by design; move to an env var when you set up environments.
+    const AMPLITUDE_API_KEY = '3f2dd4d1d882bfb536beac59047fb574';
+
+    const REDIRECT_URL = 'PocketBaseWebApp/';
+    const INIT_TIMEOUT_MS = 3000; // bounded wait — never block access longer than 3 s
+
+    // Guard: skip analytics entirely if API key is missing
+    if (!AMPLITUDE_API_KEY) {
+      console.warn('Amplitude API key missing — analytics disabled');
+      location.replace(REDIRECT_URL);
+    } else {
+      // Prevent the meta refresh from firing — JS will handle the redirect.
+      const metaRefresh = document.querySelector('meta[http-equiv="refresh"]');
+      if (metaRefresh) metaRefresh.remove();
+
+      let redirected = false;
+      function doRedirect() {
+        if (redirected) return;
+        redirected = true;
+        location.replace(REDIRECT_URL);
+      }
+
+      // Hard safety net: redirect no matter what after INIT_TIMEOUT_MS
+      setTimeout(doRedirect, INIT_TIMEOUT_MS);
+
+      try {
+        const amplitude = await import('https://esm.sh/@amplitude/unified@1.3.5');
+
+        await Promise.race([
+          amplitude.initAll(AMPLITUDE_API_KEY, {
+            analytics: {
+              autocapture: {
+                pageViews: true,
+                sessions: true,
+                attribution: true,
+                formInteractions: false,
+                fileDownloads: false,
+                elementInteractions: false,
+                frustrationInteractions: false,
+                networkTracking: false,
+                webVitals: false,
+                performanceTracking: false,
+              },
+              remoteConfig: {
+                fetchRemoteConfig: false,
+              },
+            },
+            sessionReplay: {
+              sampleRate: 0, // explicitly disable
+            },
+            engagement: {
+              skip: true, // skip Guides and Surveys bundle download
+            },
+          }),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('init timeout')), INIT_TIMEOUT_MS)
+          ),
+        ]);
+
+        // Best-effort flush: give queued events up to 500 ms to upload
+        await Promise.race([
+          amplitude.flush().promise,
+          new Promise((r) => setTimeout(r, 500)),
+        ]);
+      } catch (e) {
+        // SDK failed to load or init — redirect without analytics
+        console.warn('Amplitude init failed — redirecting without analytics:', e?.message || e);
+      }
+
+      doRedirect();
+    }
+  </script>
 </body>
 </html>
