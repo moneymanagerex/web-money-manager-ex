@@ -36,6 +36,23 @@
    <div class="row"><button id="connectButton" type="submit">Check connection &amp; continue</button><button id="cancelInstance" type="button" class="hidden">Cancel</button></div>
   </form>
   <p id="instanceStatus" class="hint status"></p>
+  <details class="auth-onboarding">
+   <summary>New to PocketBase? Setup guide</summary>
+   <div class="auth-onboarding-body">
+    <p class="muted hint">PocketMMEX stores your financial data on a <strong>PocketBase</strong> server that you control. PocketMMEX does not host your data — the server is yours. All users connected to the same PocketBase instance share the same MMEX financial records; there is no per-user data isolation.</p>
+    <h4>1. Install PocketBase</h4>
+    <p class="muted hint">Download the single binary from <a href="https://pocketbase.io/docs" target="_blank" rel="noopener">pocketbase.io/docs</a> and run it. PocketBase creates an SQLite database automatically — no external database needed.</p>
+    <h4>2. Enable HTTPS</h4>
+    <p class="muted hint">For production use, put PocketBase behind a reverse proxy (e.g. Caddy, Nginx) with HTTPS. Browsers block insecure connections to APIs.</p>
+    <h4>3. Create a Superuser</h4>
+    <p class="muted hint">Open <code>http://your-server/_/</code> (PocketBase dashboard) and create a Superuser account. A Superuser can administer the server and initialize the MMEX schema. Do <strong>not</strong> share Superuser credentials with regular users.</p>
+    <h4>4. Initialize the MMEX schema</h4>
+    <p class="muted hint">Enter your server URL above, then use the <em>Administrator / schema setup</em> link on the sign-in screen. Sign in with your Superuser credentials to create all MMEX collections and optionally the first user account. PocketMMEX handles the full schema automatically — you do not need to create collections manually.</p>
+    <h4>5. Sign in as a regular user</h4>
+    <p class="muted hint">After schema setup, sign in with the MMEX user account created in step 4. A <strong>PocketBase User</strong> is a normal login for daily use — it cannot administer the server or modify the schema. Share this account only with people you trust, since they will have access to all shared financial records.</p>
+    <p class="auth-onboarding-note">See the <a href="https://moneymanagerex.org/docs/features/usecloud/" target="_blank" rel="noopener">PocketMMEX documentation</a> and <a href="https://pocketbase.io/docs" target="_blank" rel="noopener">PocketBase documentation</a> for details.</p>
+   </div>
+  </details>
   <div class="auth-links">
    <a href="https://pocketbase.io/docs" target="_blank" rel="noopener">PocketBase docs</a>
    <a href="https://github.com/moneymanagerex/web-money-manager-ex" target="_blank" rel="noopener">GitHub</a>

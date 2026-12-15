@@ -103,6 +103,20 @@ p { margin-bottom: 12px; }
 .auth-connection { margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; background: var(--surface-subtle); font-size: .82rem; color: var(--muted); min-height: 0; }
 .auth-connection:empty { display: none; }
 
+/* Onboarding guide (collapsible) */
+.auth-onboarding { margin-top: 16px; }
+.auth-onboarding summary { cursor: pointer; padding: 8px 0; color: var(--accent); font-size: .84rem; font-weight: 550; list-style: none; }
+.auth-onboarding summary::-webkit-details-marker { display: none; }
+.auth-onboarding summary::before { content: "? "; font-weight: 700; }
+.auth-onboarding-body { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); }
+.auth-onboarding-body h4 { margin: 12px 0 4px; font-size: .84rem; font-weight: 620; }
+.auth-onboarding-body h4:first-of-type { margin-top: 0; }
+.auth-onboarding-body p { margin: 0 0 4px; font-size: .8rem; line-height: 1.5; }
+.auth-onboarding-body a { color: var(--accent); text-decoration: none; }
+.auth-onboarding-body a:hover { text-decoration: underline; }
+.auth-onboarding-body code { padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--line) 50%, var(--surface)); font-size: .78rem; }
+.auth-onboarding-note { margin-top: 10px !important; padding-top: 8px; border-top: 1px solid var(--line); }
+
 /* Password visibility toggle */
 .password-wrapper { position: relative; display: flex; align-items: center; }
 .password-wrapper input { padding-right: 40px; }
