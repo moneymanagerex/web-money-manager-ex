@@ -1,3 +1,4 @@
+import { trackTabViewed } from "./analytics.mjs?v=20261210-asset-type-align";
 const state={ base: "",token: "",user: null,accounts: [],transactions: [],categories: [],payees: [],currencies: [],assets: [],stocks: [],stockHistory: [],stockHistoryLoaded: false,transactionLinks: [],shareInfo: [],baseCurrencyInfo: [],protectedTransactions: new Map(),splitTransactions: new Map(),expandedSplitRows: new Set(),selected: null,view: "dashboard",batchMaxRequests: 0 };
 const $=id => document.getElementById(id),INSTANCE_KEY="mmex_pb_instance";
 function setStatus(id,msg,kind="muted") {
@@ -38,6 +39,7 @@ function setView(view) {
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active",v.id==="view-"+view));
   if(window.scrollY>0)
     window.scrollTo(0,0);
+  trackTabViewed(view);
 }
 function clearWorkspace() {
   state.accounts=[];

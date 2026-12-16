@@ -1,4 +1,5 @@
 import { state,$,INSTANCE_KEY,showScreen,setView,setStatus,clearWorkspace } from "./core.mjs";
+import { initAmplitude,resetAnalytics } from "./analytics.mjs?v=20261210-asset-type-align";
 import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261210-asset-type-align";
 import { api,normalizeUrl } from "./api.mjs?v=20261210-asset-type-align";
 import { resetBatchLimit } from "./batch.mjs?v=20261210-asset-type-align";
@@ -9,6 +10,11 @@ import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=2
 import { resetScheduleForm } from "./schedules.mjs?v=20261210-asset-type-align";
 import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261210-asset-type-align";
 import "./setup.mjs?v=20261210-asset-type-align";
+
+// Initialize Amplitude analytics: try immediately, also retry when SDK finishes loading.
+initAmplitude();
+window.addEventListener("amplitude-ready", initAmplitude);
+
 initWorkspace();
 
 // Password visibility toggles
@@ -129,6 +135,7 @@ function logout(showLogin=true) {
   incrementSessionToken();
   resetBatchLimit();
   resetConnectionState();
+  resetAnalytics();
   clearWorkspace();
   resetTransactionForm();
   $("txSearch").value=$("txFrom").value=$("txThrough").value="";

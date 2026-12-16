@@ -303,5 +303,54 @@
   </div>
  </div>
 </main>
+<script type="module">
+// ── Amplitude Unified SDK: tab navigation tracking ──
+// Same privacy configuration as root redirect page.
+// No identity (no setUserId), no session replay, no form/file/element tracking.
+const AMPLITUDE_API_KEY = '3f2dd4d1d882bfb536beac59047fb574';
+const INIT_TIMEOUT_MS = 3000;
+
+(async function initAmplitude() {
+  if (!AMPLITUDE_API_KEY || AMPLITUDE_API_KEY === 'AMPLITUDE_API_KEY') return;
+  try {
+    const amplitude = await import('https://esm.sh/@amplitude/unified@1.3.5');
+    await Promise.race([
+      amplitude.initAll(AMPLITUDE_API_KEY, {
+        analytics: {
+          autocapture: {
+            pageViews: true,
+            sessions: true,
+            attribution: true,
+            formInteractions: false,
+            fileDownloads: false,
+            elementInteractions: false,
+            frustrationInteractions: false,
+            networkTracking: false,
+            webVitals: false,
+            performanceTracking: false,
+          },
+          remoteConfig: {
+            fetchRemoteConfig: false,
+          },
+        },
+        sessionReplay: {
+          sampleRate: 0,
+        },
+        engagement: {
+          skip: true,
+        },
+      }),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('init timeout')), INIT_TIMEOUT_MS)
+      ),
+    ]);
+    // Expose a simple track function for analytics.mjs.
+    window.__amplitudeTrack = (name, properties) => amplitude.track(name, properties);
+    window.dispatchEvent(new Event('amplitude-ready'));
+  } catch (e) {
+    console.warn('Amplitude init failed:', e?.message || e);
+  }
+})();
+</script>
 <script type="module" src="src/app.mjs?v=20261210-asset-type-align"></script>
 </body></html>
