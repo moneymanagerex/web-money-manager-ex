@@ -36,6 +36,45 @@
    <div class="row"><button id="connectButton" type="submit">Check connection &amp; continue</button><button id="cancelInstance" type="button" class="hidden">Cancel</button></div>
   </form>
   <p id="instanceStatus" class="hint status"></p>
+  <details class="auth-hosting">
+   <summary>Where would you like to run PocketBase?</summary>
+   <div class="auth-hosting-body">
+    <p class="muted hint">PocketMMEX connects to your own PocketBase instance. Choose where to host it.</p>
+    <div class="hosting-grid">
+     <a class="hosting-card" href="https://pocketbase.io/docs/" target="_blank" rel="noopener noreferrer">
+      <svg class="hosting-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M6 18h12"/><path d="M9 22h6"/></svg>
+      <strong>Local computer</strong>
+      <span>Mac, Windows, Linux</span>
+      <small>Free, good for testing and personal use</small>
+     </a>
+     <a class="hosting-card" href="https://docs.docker.com/" target="_blank" rel="noopener noreferrer">
+      <svg class="hosting-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 3v18"/></svg>
+      <strong>NAS</strong>
+      <span>Synology, QNAP, Docker-compatible</span>
+      <small>Self-hosted, always-on home storage</small>
+     </a>
+     <a class="hosting-card" href="https://pocketbasecloud.com/" target="_blank" rel="noopener noreferrer">
+      <svg class="hosting-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A3.5 3.5 0 0 1 19 18H8z"/></svg>
+      <strong>Managed PocketBase</strong>
+      <span>PocketBase Cloud</span>
+      <small>Managed hosting, minimal server administration</small>
+     </a>
+     <a class="hosting-card" href="https://railway.com?referralCode=MMEX" target="_blank" rel="noopener noreferrer">
+      <svg class="hosting-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17V7l8-4 8 4v10l-8 4z"/><path d="M12 3v18"/><path d="m4 7 8 4 8-4"/></svg>
+      <strong>Cloud Platform</strong>
+      <span>Railway</span>
+      <small>Deploy without managing a traditional VPS</small>
+     </a>
+     <a class="hosting-card" href="https://m.do.co/c/915270286fbf" target="_blank" rel="noopener noreferrer">
+      <svg class="hosting-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h4"/><path d="M7 13h10"/><path d="M7 17h6"/></svg>
+      <strong>VPS</strong>
+      <span>DigitalOcean</span>
+      <small>Full control over your own virtual server</small>
+     </a>
+    </div>
+    <p class="hosting-disclosure">Some provider links may earn Money Manager Ex a referral reward. You are free to choose any provider or host PocketBase yourself.</p>
+   </div>
+  </details>
   <details class="auth-onboarding">
    <summary>New to PocketBase? Setup guide</summary>
    <div class="auth-onboarding-body">
