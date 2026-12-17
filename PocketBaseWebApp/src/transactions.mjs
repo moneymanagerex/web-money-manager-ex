@@ -1,12 +1,12 @@
 import { state,$,esc,setStatus,indexBy,fmtDate,newBusinessId } from "./core.mjs";
-import { api,fetchRecords } from "./api.mjs?v=20261210-asset-type-align";
-import { runBatch,assertBatchFits } from "./batch.mjs?v=20261210-asset-type-align";
-import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261210-asset-type-align";
-import { renderMiniOverview } from "./summary.mjs?v=20261210-asset-type-align";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-asset-type-align";
-import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261210-asset-type-align";
-import { populateCategorySelect,categoryName } from "./categories.mjs?v=20261210-asset-type-align";
-import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261210-asset-type-align";
+import { api,fetchRecords } from "./api.mjs?v=20261217-reports-v1";
+import { runBatch,assertBatchFits } from "./batch.mjs?v=20261217-reports-v1";
+import { localToday,decimal,formatDecimal,formatTransactionAmount,transactionAmountParts,parseStoredNumber,sumDecimals } from "./balances.mjs?v=20261217-reports-v1";
+import { renderMiniOverview } from "./summary.mjs?v=20261217-reports-v1";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261217-reports-v1";
+import { sameAmount,splitDetailHtml,splitRowHtml,collectSplitData,splitDiffRequests } from "./splits.mjs?v=20261217-reports-v1";
+import { populateCategorySelect,categoryName } from "./categories.mjs?v=20261217-reports-v1";
+import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261217-reports-v1";
 
 const SPLIT_COLLECTION="SPLITTRANSACTIONS_V1";
 const recordPath=(collection,id) => `/api/collections/${collection}/records${id? "/"+encodeURIComponent(id):""}`;

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PocketMMEX</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261210-asset-type-align">
-<link rel="stylesheet" href="style.css?v=20261210-asset-type-align">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261217-reports-v1">
+<link rel="stylesheet" href="style.css?v=20261217-reports-v1">
 </head>
 <body>
 <header class="brandline"><h1>PocketMMEX</h1><span class="muted">PocketBase</span></header>
@@ -222,6 +222,7 @@
        <button type="button" class="nav-item" data-view="transactions" title="Transactions"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h13"/><path d="m14 5 3 3-3 3"/><path d="M20 16H7"/><path d="m10 13-3 3 3 3"/></svg><span class="nav-label">Transactions</span></button>
        <button type="button" class="nav-item" data-view="schedules" title="Schedules"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg><span class="nav-label">Schedules</span><span class="nav-badge hidden" id="navSchedulesAttention"></span></button>
        <button type="button" class="nav-item" data-view="investments" title="Investments"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-5 3 3 4-6"/></svg><span class="nav-label">Investments</span></button>
+      <button type="button" class="nav-item" data-view="reports" title="Reports"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/><path d="M9 11h6"/></svg><span class="nav-label">Reports</span></button>
     </div>
     <div class="nav-group">
      <p class="nav-group-label">Management</p>
@@ -299,6 +300,24 @@
   <div class="filters"><label>Search investments<input id="investmentSearch" type="search" placeholder="Name, ticker, account…"></label><label>Investment account<select id="investmentAccountFilter"><option value="">All investment accounts</option></select></label></div>
   <div class="list-head"><div id="investmentsStatus" class="muted hint" aria-live="polite">Loading…</div><button id="refreshInvestments" type="button">Refresh data</button></div>
   <div class="table-wrap"><table class="investment-table"><thead><tr><th>Security</th><th>Account</th><th class="num">Shares</th><th class="num">Average cost</th><th class="num">Last price</th><th class="num">Market value</th><th class="num">Unrealized gain</th><th>Price history</th><th>Activity</th></tr></thead><tbody id="investmentsBody"></tbody></table></div>
+ </section>
+ <section id="view-reports" class="view">
+  <h2>Reports</h2>
+  <p class="muted hint">Analyze income, expenses, cash flow and account activity. All calculations run locally in your browser using data from your PocketBase instance.</p>
+  <div class="reports-layout">
+   <aside class="reports-sidebar" id="reportsNav"></aside>
+   <div class="reports-main">
+    <div class="filters" id="reportFilters">
+     <label>From<input id="reportFrom" type="date"></label>
+     <label>Through<input id="reportThrough" type="date"></label>
+     <label>Account<select id="reportAccount"><option value="">All accounts</option></select></label>
+     <label>Category<select id="reportCategory"><option value="">All categories</option></select></label>
+     <label class="checkbox" id="reportIncludeClosedLabel" style="display:none"><input id="reportIncludeClosed" type="checkbox"> Include closed accounts</label>
+     <button type="button" id="clearReportFilters">Clear filters</button>
+    </div>
+    <div id="reportContent"></div>
+   </div>
+  </div>
  </section>
  <section id="view-categories" class="view"><h2>Categories</h2><p class="muted hint">Manage categories and their parent links in <code>CATEGORY_V1</code>. Existing records are deactivated instead of deleted.</p><div id="categoriesMiniOverview" class="mini-overview" aria-label="Category summary"></div>
   <div class="filters"><label>Search categories<input id="categorySearch" type="search" placeholder="Category name or ID…"></label></div>
@@ -391,5 +410,5 @@ const INIT_TIMEOUT_MS = 3000;
   }
 })();
 </script>
-<script type="module" src="src/app.mjs?v=20261210-asset-type-align"></script>
+<script type="module" src="src/app.mjs?v=20261217-reports-v1"></script>
 </body></html>

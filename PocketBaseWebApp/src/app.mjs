@@ -1,15 +1,15 @@
 import { state,$,INSTANCE_KEY,showScreen,setView,setStatus,clearWorkspace } from "./core.mjs";
-import { initAmplitude,resetAnalytics } from "./analytics.mjs?v=20261210-asset-type-align";
-import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261210-asset-type-align";
-import { api,normalizeUrl } from "./api.mjs?v=20261210-asset-type-align";
-import { resetBatchLimit } from "./batch.mjs?v=20261210-asset-type-align";
-import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261210-asset-type-align";
-import { requireCompatibleSchema } from "./schema.mjs?v=20261210-asset-type-align";
-import { resetCurrencyForm } from "./currencies.mjs?v=20261210-asset-type-align";
-import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261210-asset-type-align";
-import { resetScheduleForm } from "./schedules.mjs?v=20261210-asset-type-align";
-import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261210-asset-type-align";
-import "./setup.mjs?v=20261210-asset-type-align";
+import { initAmplitude,resetAnalytics } from "./analytics.mjs?v=20261217-reports-v1";
+import { readStoredToken,saveStoredToken,clearStoredToken } from "./auth.mjs?v=20261217-reports-v1";
+import { api,normalizeUrl } from "./api.mjs?v=20261217-reports-v1";
+import { resetBatchLimit } from "./batch.mjs?v=20261217-reports-v1";
+import { initWorkspace,loadWorkspace } from "./workspace.mjs?v=20261217-reports-v1";
+import { requireCompatibleSchema } from "./schema.mjs?v=20261217-reports-v1";
+import { resetCurrencyForm } from "./currencies.mjs?v=20261217-reports-v1";
+import { resetTransactionForm,clearSplitExpansion } from "./transactions.mjs?v=20261217-reports-v1";
+import { resetScheduleForm } from "./schedules.mjs?v=20261217-reports-v1";
+import { getCurrentState,checkHealth,resetConnectionState,CONNECTION_STATES,setActiveBase,incrementSessionToken } from "./connection.mjs?v=20261217-reports-v1";
+import "./setup.mjs?v=20261217-reports-v1";
 
 // Initialize Amplitude analytics: try immediately, also retry when SDK finishes loading.
 initAmplitude();

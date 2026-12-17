@@ -1,5 +1,8 @@
-import { trackTabViewed } from "./analytics.mjs?v=20261210-asset-type-align";
+import { trackTabViewed } from "./analytics.mjs?v=20261217-reports-v1";
 const state={ base: "",token: "",user: null,accounts: [],transactions: [],categories: [],payees: [],currencies: [],assets: [],stocks: [],stockHistory: [],stockHistoryLoaded: false,transactionLinks: [],shareInfo: [],baseCurrencyInfo: [],protectedTransactions: new Map(),splitTransactions: new Map(),expandedSplitRows: new Set(),selected: null,view: "dashboard",batchMaxRequests: 0 };
+// Simple feature flags. Set reports to false and redeploy to roll back the Reports
+// module without touching data: the nav item is hidden and the view cannot be activated.
+const FEATURE_FLAGS={ reports: true };
 const $=id => document.getElementById(id),INSTANCE_KEY="mmex_pb_instance";
 function setStatus(id,msg,kind="muted") {
   $(id).className="hint status "+kind;
@@ -34,12 +37,19 @@ function showScreen(name) {
     $("adminInstance").textContent=state.base||"No instance selected";
 }
 function setView(view) {
+  // Feature-flag guard: never activate a disabled view.
+  if(view==="reports" && !FEATURE_FLAGS.reports)
+    view="dashboard";
   state.view=view;
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-current",b.dataset.view===view? "page":"false"));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active",v.id==="view-"+view));
   if(window.scrollY>0)
     window.scrollTo(0,0);
   trackTabViewed(view);
+  // Notify reports module when its view becomes active
+  if(view==="reports" && window.__onReportsViewActive) {
+    window.__onReportsViewActive();
+  }
 }
 function clearWorkspace() {
   state.accounts=[];
@@ -86,4 +96,4 @@ function newBusinessId() {
   issuedBusinessIds.add(String(id));
   return id;
 }
-export { state,$,INSTANCE_KEY,setStatus,esc,safeHttpUrl,tokenKey,showScreen,setView,clearWorkspace,indexBy,fmtDate,fmtAmount,newBusinessId };
+export { state,$,INSTANCE_KEY,FEATURE_FLAGS,setStatus,esc,safeHttpUrl,tokenKey,showScreen,setView,clearWorkspace,indexBy,fmtDate,fmtAmount,newBusinessId };

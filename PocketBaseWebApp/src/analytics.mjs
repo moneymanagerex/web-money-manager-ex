@@ -9,6 +9,7 @@ const VIEW_TO_TAB = {
   transactions: "transactions",
   schedules: "schedules",
   investments: "investments",
+  reports: "reports",
   categories: "categories",
   payees: "payees",
   currencies: "currencies"
@@ -74,4 +75,32 @@ export function trackTabViewed(viewId) {
 export function resetAnalytics() {
   previousTab = null;
   pendingView = null;
+}
+
+/**
+ * Track a specific report being viewed.
+ * Only reports the report ID — no financial data, amounts or filters.
+ * @param {string} reportId - The report identifier (e.g. "summary", "cash-flow")
+ */
+export function trackReportViewed(reportId) {
+  try {
+    if (!trackFn) return;
+    trackFn("report_viewed", { report_id: reportId });
+  } catch {
+    // Analytics must never throw.
+  }
+}
+
+/**
+ * Track a report CSV export. Only the report ID is sent — never amounts,
+ * filters, account names or category names.
+ * @param {string} reportId - The report identifier (e.g. "summary", "cash-flow")
+ */
+export function trackReportExported(reportId) {
+  try {
+    if (!trackFn) return;
+    trackFn("report_exported", { report_id: reportId });
+  } catch {
+    // Analytics must never throw.
+  }
 }

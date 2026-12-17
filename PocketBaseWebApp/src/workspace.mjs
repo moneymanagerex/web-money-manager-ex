@@ -1,16 +1,17 @@
-import { state,$,setStatus,esc,indexBy,fmtDate,setView } from "./core.mjs";
-import { fetchRecords } from "./api.mjs?v=20261210-asset-type-align";
-import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261210-asset-type-align";
-import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261210-asset-type-align";
-import { initPayees,renderReferenceData } from "./payees.mjs?v=20261210-asset-type-align";
-import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261210-asset-type-align";
-import { accountBalance,decimalToNumber,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261210-asset-type-align";
-import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261210-asset-type-align";
-import { renderAssets,initAssets } from "./assets.mjs?v=20261210-asset-type-align";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261210-asset-type-align";
-import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261210-asset-type-align";
-import { categoryName } from "./categories.mjs?v=20261210-asset-type-align";
-import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261210-asset-type-align";
+import { state,$,setStatus,esc,indexBy,fmtDate,setView,FEATURE_FLAGS } from "./core.mjs";
+import { fetchRecords } from "./api.mjs?v=20261217-reports-v1";
+import { initAccounts,renderAccounts,populateAccountCurrencies } from "./accounts.mjs?v=20261217-reports-v1";
+import { initTransactions,renderTransactions,populateNewTx } from "./transactions.mjs?v=20261217-reports-v1";
+import { initPayees,renderReferenceData } from "./payees.mjs?v=20261217-reports-v1";
+import { initCurrencies,renderCurrencies,baseCurrencyText } from "./currencies.mjs?v=20261217-reports-v1";
+import { accountBalance,decimalToNumber,formatDecimal,localToday,transactionAmountParts } from "./balances.mjs?v=20261217-reports-v1";
+import { initInvestments,renderInvestments,loadStockHistory,stockPositions } from "./investments.mjs?v=20261217-reports-v1";
+import { renderAssets,initAssets } from "./assets.mjs?v=20261217-reports-v1";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261217-reports-v1";
+import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=20261217-reports-v1";
+import { initReports,onReportsViewActive } from "./reports.mjs?v=20261217-reports-v1";
+import { categoryName } from "./categories.mjs?v=20261217-reports-v1";
+import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261217-reports-v1";
 async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;
@@ -236,6 +237,16 @@ export function initWorkspace() {
   loadSchedules();
   initInvestments();
   initAssets();
+  if(FEATURE_FLAGS.reports) {
+    initReports();
+    // Register callback for when reports view becomes active
+    window.__onReportsViewActive = onReportsViewActive;
+  }
+  else {
+    // Feature flag off: hide the Reports nav item; setView() also refuses the view.
+    const reportsNav=document.querySelector('[data-view="reports"]');
+    if(reportsNav) reportsNav.classList.add("hidden");
+  }
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));
   initSidebar();
   document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click",() => setView(b.dataset.go)));
