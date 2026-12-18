@@ -1,6 +1,6 @@
 import { state, $, esc, setStatus, newBusinessId } from "./core.mjs";
-import { api, fetchRecords } from "./api.mjs?v=20261217-reports-v1";
-import { renderMiniOverview } from "./summary.mjs?v=20261217-reports-v1";
+import { api, fetchRecords } from "./api.mjs?v=20261218-initial-date-v1";
+import { renderMiniOverview } from "./summary.mjs?v=20261218-initial-date-v1";
 
 let reloadWorkspace;
 

@@ -1,4 +1,4 @@
-import { trackTabViewed } from "./analytics.mjs?v=20261217-reports-v1";
+import { trackTabViewed } from "./analytics.mjs?v=20261218-initial-date-v1";
 const state={ base: "",token: "",user: null,accounts: [],transactions: [],categories: [],payees: [],currencies: [],assets: [],stocks: [],stockHistory: [],stockHistoryLoaded: false,transactionLinks: [],shareInfo: [],baseCurrencyInfo: [],protectedTransactions: new Map(),splitTransactions: new Map(),expandedSplitRows: new Set(),selected: null,view: "dashboard",batchMaxRequests: 0 };
 // Simple feature flags. Set reports to false and redeploy to roll back the Reports
 // module without touching data: the nav item is hidden and the view cannot be activated.

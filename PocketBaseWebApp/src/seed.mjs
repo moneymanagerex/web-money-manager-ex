@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261217-reports-v1";
+import { api } from "./api.mjs?v=20261218-initial-date-v1";
 
 export async function loadDefaultData() {
   const response = await fetch("defaults.json");

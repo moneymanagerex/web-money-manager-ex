@@ -16,9 +16,9 @@ import {
   aggregateCashFlow,
   aggregateAccountSummary,
   monthRange
-} from "./report-data.mjs?v=20261217-reports-v1";
-import { formatReportAmount, formatDateRange, formatMonthLabel } from "./report-format.mjs?v=20261217-reports-v1";
-import { baseCurrencyId } from "./currencies.mjs?v=20261217-reports-v1";
+} from "./report-data.mjs?v=20261218-initial-date-v1";
+import { formatReportAmount, formatDateRange, formatMonthLabel } from "./report-format.mjs?v=20261218-initial-date-v1";
+import { baseCurrencyId } from "./currencies.mjs?v=20261218-initial-date-v1";
 
 // ── Report registry ─────────────────────────────────────────────────────────
 

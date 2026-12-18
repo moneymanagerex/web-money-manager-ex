@@ -1,7 +1,7 @@
 import { state,$,esc,setStatus,indexBy,safeHttpUrl,newBusinessId } from "./core.mjs";
-import { api } from "./api.mjs?v=20261217-reports-v1";
-import { renderMiniOverview } from "./summary.mjs?v=20261217-reports-v1";
-import { populateCategorySelect,categoryName,categoryOptions } from "./categories.mjs?v=20261217-reports-v1";
+import { api } from "./api.mjs?v=20261218-initial-date-v1";
+import { renderMiniOverview } from "./summary.mjs?v=20261218-initial-date-v1";
+import { populateCategorySelect,categoryName,categoryOptions } from "./categories.mjs?v=20261218-initial-date-v1";
 let reloadWorkspace;
 function renderReferenceData() {
   const cats=indexBy(state.categories,"CATEGID");

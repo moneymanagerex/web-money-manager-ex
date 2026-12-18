@@ -1,4 +1,4 @@
-import { api } from "./api.mjs?v=20261217-reports-v1";
+import { api } from "./api.mjs?v=20261218-initial-date-v1";
 export const SCHEMA_VERSION="21";
 const LEGACY_SCHEMA_VERSION="1";
 const VERSION_KEY="MMEX_SCHEMA_VERSION";

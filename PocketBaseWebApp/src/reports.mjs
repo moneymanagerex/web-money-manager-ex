@@ -6,11 +6,11 @@
  */
 
 import { state, $, esc, setStatus, setView } from "./core.mjs";
-import { renderMiniOverview } from "./summary.mjs?v=20261217-reports-v1";
-import { listReports, getReport, executeReport } from "./report-engine.mjs?v=20261217-reports-v1";
-import { formatReportAmount, formatDateRange, generateCsv, downloadCsv } from "./report-format.mjs?v=20261217-reports-v1";
-import { renderGroupedBarChart, renderHorizontalBarChart, renderDonutChart, renderLineChart } from "./report-charts.mjs?v=20261217-reports-v1";
-import { trackReportViewed, trackReportExported } from "./analytics.mjs?v=20261217-reports-v1";
+import { renderMiniOverview } from "./summary.mjs?v=20261218-initial-date-v1";
+import { listReports, getReport, executeReport } from "./report-engine.mjs?v=20261218-initial-date-v1";
+import { formatReportAmount, formatDateRange, generateCsv, downloadCsv } from "./report-format.mjs?v=20261218-initial-date-v1";
+import { renderGroupedBarChart, renderHorizontalBarChart, renderDonutChart, renderLineChart } from "./report-charts.mjs?v=20261218-initial-date-v1";
+import { trackReportViewed, trackReportExported } from "./analytics.mjs?v=20261218-initial-date-v1";
 
 let currentReportId = "summary";
 let filterState = { from: "", through: "", accountId: "", categoryId: "" };

@@ -6,7 +6,7 @@
  */
 
 import { esc, fmtDate } from "./core.mjs";
-import { formatDecimal, decimal } from "./balances.mjs?v=20261217-reports-v1";
+import { formatDecimal, decimal } from "./balances.mjs?v=20261218-initial-date-v1";
 
 /**
  * Format a monetary value for report display.

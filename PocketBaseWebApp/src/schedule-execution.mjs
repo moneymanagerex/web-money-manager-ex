@@ -23,9 +23,9 @@
  */
 
 import { state,newBusinessId } from "./core.mjs";
-import { api } from "./api.mjs?v=20261217-reports-v1";
-import { runBatch } from "./batch.mjs?v=20261217-reports-v1";
-import { advanceSchedule,repeatOption,isScheduleDisabled } from "./schedule-recurrence.mjs?v=20261217-reports-v1";
+import { api } from "./api.mjs?v=20261218-initial-date-v1";
+import { runBatch } from "./batch.mjs?v=20261218-initial-date-v1";
+import { advanceSchedule,repeatOption,isScheduleDisabled } from "./schedule-recurrence.mjs?v=20261218-initial-date-v1";
 
 const TX_COLLECTION="CHECKINGACCOUNT_V1";
 const SCHEDULE_COLLECTION="BILLSDEPOSITS_V1";

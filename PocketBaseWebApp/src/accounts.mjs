@@ -1,8 +1,8 @@
 import { state,$,esc,setStatus,fmtDate,newBusinessId,indexBy } from "./core.mjs";
-import { api } from "./api.mjs?v=20261217-reports-v1";
-import { accountBalance,decimalToNumber,formatDecimal,parseStoredNumber } from "./balances.mjs?v=20261217-reports-v1";
-import { renderMiniOverview } from "./summary.mjs?v=20261217-reports-v1";
-import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261217-reports-v1";
+import { api } from "./api.mjs?v=20261218-initial-date-v1";
+import { accountBalance,decimalToNumber,formatDecimal,localToday,parseStoredNumber } from "./balances.mjs?v=20261218-initial-date-v1";
+import { renderMiniOverview } from "./summary.mjs?v=20261218-initial-date-v1";
+import { baseCurrencyId,toBase } from "./currencies.mjs?v=20261218-initial-date-v1";
 
 let reloadWorkspace;
 function renderAccounts() {
@@ -70,7 +70,22 @@ function resetAccountForm() {
   if(state.currencies.length)
     populateAccountCurrencies();
   $("accountInitialBalance").value="0";
+  // MMEX desktop defaults the opening date to today (wxDefaultDateTime).
+  $("accountInitialDate").value=localToday();
   setStatus("accountFormStatus","");
+}
+// Mirrors the MMEX desktop checks in AccountDialog::OnOk: no records may exist
+// for the account before its opening date.
+function openingDateIssues(account,initialDate) {
+  const key=String(account.ACCOUNTID);
+  const before=v=>{ const d=fmtDate(v); return !!d&&d<initialDate; };
+  if(state.transactions.some(t => (String(t.ACCOUNTID)===key||String(t.TOACCOUNTID)===key)&&before(t.TRANSDATE)))
+    return "Transactions for this account already exist before the opening date.";
+  if(state.stocks.some(s => String(s.HELDAT)===key&&before(s.PURCHASEDATE)))
+    return "Stock purchases for this account already exist before the opening date.";
+  if(state.schedules.some(s => (String(s.ACCOUNTID)===key||String(s.TOACCOUNTID)===key)&&before(s.TRANSDATE)))
+    return "Scheduled transactions for this account are scheduled before the opening date.";
+  return null;
 }
 function editAccount(id) {
   const a=state.accounts.find(x => x.id===id);
@@ -121,6 +136,8 @@ async function deleteAccount(id) {
 }
 export function initAccounts(reload) {
   reloadWorkspace=reload;
+  $("accountInitialDate").max=localToday();
+  $("accountInitialDate").value=localToday();
   $("accountSearch").addEventListener("input",renderAccounts);
   $("accountForm").addEventListener("submit",async (e) => {
     e.preventDefault();
@@ -129,12 +146,19 @@ export function initAccounts(reload) {
     try {
       const recordId=$("accountRecordId").value;
       const accountType=$("accountType").disabled? $("accountRecordId").dataset.originalType||$("accountType").value : $("accountType").value;
-      const payload={ ACCOUNTNAME: $("accountName").value.trim(),ACCOUNTTYPE: accountType,STATUS: $("accountStatus").value,ACCOUNTNUM: $("accountNumber").value.trim(),CURRENCYID: Number($("accountCurrency").value),INITIALBAL: parseStoredNumber($("accountInitialBalance").value||"0"),INITIALDATE: $("accountInitialDate").value,NOTES: $("accountNotes").value };
+      const initialDate=fmtDate($("accountInitialDate").value);
+      const payload={ ACCOUNTNAME: $("accountName").value.trim(),ACCOUNTTYPE: accountType,STATUS: $("accountStatus").value,ACCOUNTNUM: $("accountNumber").value.trim(),CURRENCYID: Number($("accountCurrency").value),INITIALBAL: parseStoredNumber($("accountInitialBalance").value||"0"),INITIALDATE: initialDate,NOTES: $("accountNotes").value };
       if(!payload.ACCOUNTNAME)
         throw Error("Account name is required.");
       if(!payload.CURRENCYID)
         throw Error("Choose a currency.");
+      if(initialDate&&initialDate>localToday())
+        throw Error("Opening date shall not be in the future.");
       if(recordId) {
+        const existing=state.accounts.find(a => a.id===recordId);
+        const issue=existing&&initialDate? openingDateIssues(existing,initialDate):null;
+        if(issue)
+          throw Error(issue);
         await api(state.base,"/api/collections/ACCOUNTLIST_V1/records/"+encodeURIComponent(recordId),{ method: "PATCH",body: JSON.stringify(payload) },state.token);
       }
       else {

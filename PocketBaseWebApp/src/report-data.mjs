@@ -10,9 +10,9 @@
  */
 
 import { state } from "./core.mjs";
-import { baseCurrencyId, toBase } from "./currencies.mjs?v=20261217-reports-v1";
-import { localToday, decimal, sumDecimals, formatDecimal, accountBalance, decimalToNumber } from "./balances.mjs?v=20261217-reports-v1";
-import { categoryPath, categoryIndex } from "./categories.mjs?v=20261217-reports-v1";
+import { baseCurrencyId, toBase } from "./currencies.mjs?v=20261218-initial-date-v1";
+import { localToday, decimal, sumDecimals, formatDecimal, accountBalance, decimalToNumber } from "./balances.mjs?v=20261218-initial-date-v1";
+import { categoryPath, categoryIndex } from "./categories.mjs?v=20261218-initial-date-v1";
 import { fmtDate } from "./core.mjs";
 
 // ── Index builders ──────────────────────────────────────────────────────────
