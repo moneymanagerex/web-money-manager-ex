@@ -12,6 +12,7 @@ import { initSchedules,loadSchedules,scheduleOverview } from "./schedules.mjs?v=
 import { initReports,onReportsViewActive } from "./reports.mjs?v=20261230-reports-v1";
 import { categoryName } from "./categories.mjs?v=20261230-reports-v1";
 import { resolveTransactionDisplay,buildTransactionDisplayIndexes } from "./transaction-display.mjs?v=20261230-reports-v1";
+import { initBudget,refreshBudgetCategories } from "./budget.mjs?v=20261230-reports-v1";
 async function loadWorkspace() {
   setStatus("recentStatus","Loading MMEX data…");
   let data;
@@ -26,6 +27,7 @@ async function loadWorkspace() {
   state.accounts=accounts;
   state.transactions=transactions;
   state.categories=categories;
+  refreshBudgetCategories();
   state.payees=payees;
   state.currencies=currencies;
   state.assets=assets;
@@ -237,6 +239,7 @@ export function initWorkspace() {
   loadSchedules();
   initInvestments();
   initAssets();
+  initBudget();
   if(FEATURE_FLAGS.reports) {
     initReports();
     // Register callback for when reports view becomes active
