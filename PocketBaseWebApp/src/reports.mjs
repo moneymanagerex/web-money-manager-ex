@@ -6,11 +6,11 @@
  */
 
 import { state, $, esc, setStatus, setView } from "./core.mjs";
-import { renderMiniOverview } from "./summary.mjs?v=20261218-initial-date-v1";
-import { listReports, getReport, executeReport } from "./report-engine.mjs?v=20261218-initial-date-v1";
-import { formatReportAmount, formatDateRange, generateCsv, downloadCsv } from "./report-format.mjs?v=20261218-initial-date-v1";
-import { renderGroupedBarChart, renderHorizontalBarChart, renderDonutChart, renderLineChart } from "./report-charts.mjs?v=20261218-initial-date-v1";
-import { trackReportViewed, trackReportExported } from "./analytics.mjs?v=20261218-initial-date-v1";
+import { renderMiniOverview } from "./summary.mjs?v=20261230-reports-v1";
+import { listReports, getReport, executeReport } from "./report-engine.mjs?v=20261230-reports-v1";
+import { formatReportAmount, formatDateRange, generateCsv, downloadCsv } from "./report-format.mjs?v=20261230-reports-v1";
+import { renderGroupedBarChart, renderHorizontalBarChart, renderDonutChart, renderLineChart } from "./report-charts.mjs?v=20261230-reports-v1";
+import { trackReportViewed, trackReportExported } from "./analytics.mjs?v=20261230-reports-v1";
 
 let currentReportId = "summary";
 let filterState = { from: "", through: "", accountId: "", categoryId: "" };
@@ -77,6 +77,7 @@ function renderReportList() {
 function selectReport(reportId) {
   currentReportId = reportId;
   renderReportList();
+  populateFilterAccounts();
   updateFilterVisibility();
   renderReport();
   trackReportViewed(reportId);
@@ -106,8 +107,15 @@ function clearFilters() {
 function populateFilterAccounts() {
   const select = $("reportAccount");
   if (!select) return;
+  const selected = select.value;
+  const report = getReport(currentReportId);
+  const allowed = report?.accountTypes ? new Set(report.accountTypes.map(type => type.toLowerCase())) : null;
+  const accounts = allowed
+    ? state.accounts.filter(account => allowed.has(String(account.ACCOUNTTYPE || "").trim().toLowerCase()))
+    : state.accounts;
   select.innerHTML = '<option value="">All accounts</option>' +
-    state.accounts.map(a => `<option value="${esc(a.ACCOUNTID)}">${esc(a.ACCOUNTNAME)}</option>`).join("");
+    accounts.map(a => `<option value="${esc(a.ACCOUNTID)}">${esc(a.ACCOUNTNAME)}</option>`).join("");
+  select.value = accounts.some(account => String(account.ACCOUNTID) === selected) ? selected : "";
 }
 
 function populateFilterCategories() {

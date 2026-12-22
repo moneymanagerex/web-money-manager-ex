@@ -16,9 +16,13 @@ import {
   aggregateCashFlow,
   aggregateAccountSummary,
   monthRange
-} from "./report-data.mjs?v=20261218-initial-date-v1";
-import { formatReportAmount, formatDateRange, formatMonthLabel } from "./report-format.mjs?v=20261218-initial-date-v1";
-import { baseCurrencyId } from "./currencies.mjs?v=20261218-initial-date-v1";
+} from "./report-data.mjs?v=20261230-reports-v1";
+import { formatReportAmount, formatDateRange, formatMonthLabel } from "./report-format.mjs?v=20261230-reports-v1";
+import { baseCurrencyId } from "./currencies.mjs?v=20261230-reports-v1";
+import { accountBalance, decimalToNumber } from "./balances.mjs?v=20261230-reports-v1";
+import { toBase as toBaseReport } from "./currencies.mjs?v=20261230-reports-v1";
+import { assetAccount, buildAssetLinkIndex, computeCurrentValue } from "./assets.mjs?v=20261230-reports-v1";
+import { stockPositions } from "./investments.mjs?v=20261230-reports-v1";
 
 // ── Report registry ─────────────────────────────────────────────────────────
 
@@ -49,6 +53,7 @@ function registerReport(definition) {
     supportsDateRange: definition.supportsDateRange !== false,
     supportsAccountFilter: definition.supportsAccountFilter !== false,
     supportsCategoryFilter: definition.supportsCategoryFilter === true,
+    accountTypes: definition.accountTypes || null,
     compute: definition.compute
   });
 }
@@ -150,18 +155,40 @@ function kpi(label, value, tone) {
 registerReport({
   id: "summary",
   label: "Summary",
-  description: "Overview of income, expenses and cash flow for the selected period.",
+  description: "Period income and expenses plus a separate current financial position snapshot.",
   category: "Summary",
   compute(options, context) {
     const { filtered, accountIndex, currencyIndex, baseCurrency } = context;
     const result = aggregateIncomeExpenses(filtered, accountIndex, currencyIndex);
-    const cashFlow = aggregateCashFlow(filtered, accountIndex, currencyIndex);
-
     const fmt = (v) => formatReportAmount(v, baseCurrency);
+    const currentBalance = account => {
+      try { return toBaseReport(decimalToNumber(accountBalance(account, state.transactions)), currencyIndex.get(String(account.CURRENCYID))); }
+      catch { return null; }
+    };
+    const cashTypes = new Set(["checking", "savings", "cash", "term"]);
+    const cashTotal = state.accounts.filter(a => cashTypes.has(String(a.ACCOUNTTYPE).toLowerCase()) && a.STATUS !== "Closed").reduce((sum, a) => sum + (currentBalance(a) ?? 0), 0);
+    const liabilityAccounts = state.accounts.filter(a => ["credit card", "loan"].includes(String(a.ACCOUNTTYPE).toLowerCase()) && a.STATUS !== "Closed");
+    const liabilities = liabilityAccounts.reduce((sum, a) => sum + (currentBalance(a) ?? 0), 0);
+    let investmentValue = 0, missingInvestmentPrices = 0;
+    for (const position of stockPositions()) {
+      if (!position.account || !position.priceAvailable) { missingInvestmentPrices++; continue; }
+      const converted = toBaseReport(position.marketValue, position.currency);
+      if (Number.isFinite(converted)) investmentValue += converted; else missingInvestmentPrices++;
+    }
+    const assetLinkIndex = buildAssetLinkIndex(new Map(state.transactions.map(t => [String(t.TRANSID), t])), new Date().toISOString().slice(0, 10));
+    let assetValue = 0, orphanAssets = 0;
+    for (const asset of state.assets) {
+      const account = assetAccount(asset, state.accounts);
+      if (!account) { orphanAssets++; continue; }
+      const value = computeCurrentValue(asset, assetLinkIndex);
+      const converted = value === null ? NaN : toBaseReport(value, currencyIndex.get(String(account.CURRENCYID)));
+      if (Number.isFinite(converted)) assetValue += converted;
+    }
+    const netWorthEstimate = cashTotal + investmentValue + assetValue + liabilities;
 
     const notes = [];
     if (result.excludedCount > 0) {
-      notes.push(`${result.excludedCount} investment-linked transaction(s) excluded from income/expense.`);
+      notes.push(`${result.excludedCount} asset- or investment-linked transaction(s) excluded from ordinary income/expense.`);
     }
     if (result.unconvertibleCount > 0) {
       notes.push(`${result.unconvertibleCount} transaction(s) excluded due to missing conversion rate.`);
@@ -172,20 +199,36 @@ registerReport({
     if (options.from || options.through) {
       notes.push(`Period: ${context.dateRange}`);
     }
+    notes.push("This is an income/expense view of ledger deposits and withdrawals, not a complete cash-flow statement. Transfers (including credit-card and loan payments) are excluded; withdrawals recorded on Credit Card or Loan accounts remain expenses. Use Credit Cards & Loans for current liability balances.");
+    notes.push("Current Financial Position is a current snapshot, independent of the selected period. Liability balances follow MMEX signs (negative amounts owed). Investment value uses saved current prices; missing prices are excluded.");
+    if (missingInvestmentPrices) notes.push(`${missingInvestmentPrices} investment position(s) have no usable current price and are excluded from investment value.`);
+    if (orphanAssets) notes.push(`${orphanAssets} asset(s) without a same-name Asset account are excluded from asset value.`);
 
     return {
       kpis: [
         kpi("Total Income", fmt(result.totalIncome), "in"),
         kpi("Total Expenses", fmt(result.totalExpense), "out"),
         kpi("Net Cash Flow", fmt(result.net), result.net >= 0 ? "in" : "out"),
-        kpi("Transactions", String(result.incomeCount + result.exexpenseCount || result.incomeCount + result.expenseCount))
+        kpi("Transactions", String(result.incomeCount + result.expenseCount)),
+        kpi("Current Cash", fmt(cashTotal)),
+        kpi("Investments", fmt(investmentValue)),
+        kpi("Assets", fmt(assetValue)),
+        kpi("Liabilities", fmt(liabilities)),
+        kpi("Estimated Net Worth", fmt(netWorthEstimate))
       ],
       sections: [
         {
           title: "Monthly Income vs Expenses",
           type: "bar-chart",
           data: buildMonthlyChartData(result.monthlyData, baseCurrency)
-        }
+        },
+        { title: "Current Financial Position", type: "table", columns: [{ key: "component", label: "Component" }, { key: "value", label: "Value (Base)", align: "num" }], rows: [
+          { component: "Cash and bank accounts", value: fmt(cashTotal) },
+          { component: "Investment securities", value: fmt(investmentValue) },
+          { component: "Assets", value: fmt(assetValue) },
+          { component: "Credit cards and loans", value: fmt(liabilities) },
+          { component: "Estimated net worth", value: fmt(netWorthEstimate) }
+        ] }
       ],
       notes,
       excludedCount: result.excludedCount + result.unconvertibleCount
@@ -470,6 +513,16 @@ registerReport({
 
     // Count distinct currencies among included accounts
     const distinctCurrencies = new Set(result.accounts.map(a => String(a.account.CURRENCYID)));
+    const byType = new Map();
+    for (const entry of result.accounts) {
+      const type = String(entry.account.ACCOUNTTYPE || "Other");
+      if (!byType.has(type)) byType.set(type, { count: 0, baseBalance: 0, hasBalance: false, income: 0, expense: 0 });
+      const group = byType.get(type);
+      group.count++;
+      if (entry.baseBalance !== null) { group.baseBalance += entry.baseBalance; group.hasBalance = true; }
+      group.income += entry.periodIncome;
+      group.expense += entry.periodExpense;
+    }
 
     return {
       kpis: [
@@ -478,6 +531,24 @@ registerReport({
         kpi("Currencies", String(distinctCurrencies.size))
       ],
       sections: [
+        {
+          title: "By Account Type",
+          type: "table",
+          columns: [
+            { key: "type", label: "Account Type" },
+            { key: "count", label: "Accounts", align: "num" },
+            { key: "balance", label: "Balance (Base)", align: "num" },
+            { key: "income", label: "Period Income", align: "num" },
+            { key: "expense", label: "Period Expense", align: "num" }
+          ],
+          rows: [...byType.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([type, group]) => ({
+            type,
+            count: group.count,
+            balance: group.hasBalance ? fmt(group.baseBalance) : "—",
+            income: group.income > 0 ? fmt(group.income) : "—",
+            expense: group.expense > 0 ? fmt(group.expense) : "—"
+          }))
+        },
         {
           title: "Account Details",
           type: "table",
@@ -504,6 +575,98 @@ registerReport({
       notes,
       excludedCount: result.unconvertibleCount
     };
+  }
+});
+
+// Account-type reports use the account's own balance semantics and avoid
+// folding investment holdings or asset values into ordinary cash totals.
+registerReport({
+  id: "investment-summary",
+  label: "Investment Portfolio",
+  description: "Investment account cash and security holdings at current saved prices.",
+  category: "Accounts",
+  accountTypes: ["Investment"],
+  compute(options, context) {
+    const investmentAccounts = state.accounts.filter(a => String(a.ACCOUNTTYPE).toLowerCase() === "investment");
+    const selected = options.accountId ? investmentAccounts.filter(a => String(a.ACCOUNTID) === String(options.accountId)) : investmentAccounts;
+    const accountIds = new Set(selected.map(a => String(a.ACCOUNTID)));
+    const rows = [];
+    for (const stock of state.stocks) {
+      const account = context.accountIndex.get(String(stock.HELDAT));
+      if (!account || !accountIds.has(String(account.ACCOUNTID))) continue;
+      const linked = state.transactionLinks.filter(l => String(l.LINKTYPE).toLowerCase() === "stock" && String(l.LINKRECORDID) === String(stock.STOCKID));
+      let shares = linked.length ? 0 : Number(stock.NUMSHARES || 0), basis = linked.length ? 0 : Number(stock.VALUE || 0);
+      for (const link of linked) {
+        const tx = state.transactions.find(t => String(t.TRANSID) === String(link.CHECKINGACCOUNTID));
+        const info = state.shareInfo.find(s => String(s.CHECKINGACCOUNTID) === String(link.CHECKINGACCOUNTID));
+        if (!tx || !info || tx.DELETEDTIME || tx.STATUS === "V") continue;
+        const qty = Number(info.SHARENUMBER), price = Number(info.SHAREPRICE), fee = Number(info.SHARECOMMISSION || 0);
+        if (!Number.isFinite(qty) || !Number.isFinite(price)) continue;
+        const avg = shares > 0 ? basis / shares : 0;
+        basis = qty > 0 ? basis + qty * price + fee : Math.max(0, basis + qty * avg);
+        shares = Math.max(0, shares + qty);
+      }
+      const currency = context.currencyIndex.get(String(account.CURRENCYID));
+      const price = Number(stock.CURRENTPRICE);
+      const market = Number.isFinite(price) && price >= 0 ? shares * price : null;
+      const convertedMarket = market === null ? null : toBaseReport(market, currency);
+      const convertedBasis = toBaseReport(basis, currency);
+      rows.push({ security: stock.SYMBOL || stock.STOCKNAME || `Stock ${stock.STOCKID}`, account: account.ACCOUNTNAME, shares: shares.toLocaleString(), value: convertedMarket === null ? "No saved price" : formatReportAmount(convertedMarket, context.baseCurrency), gain: convertedMarket === null || convertedBasis === null ? "—" : formatReportAmount(convertedMarket - convertedBasis, context.baseCurrency) });
+    }
+    const cash = selected.reduce((sum, a) => {
+      try { const raw = decimalToNumber(accountBalance(a, state.transactions)); const converted = toBaseReport(raw, context.currencyIndex.get(String(a.CURRENCYID))); return sum + (converted ?? 0); } catch { return sum; }
+    }, 0);
+    return { kpis: [kpi("Investment Accounts", String(selected.length)), kpi("Portfolio Cash", formatReportAmount(cash, context.baseCurrency)), kpi("Holdings", String(rows.length))], sections: [{ title: "Security Holdings", type: "table", columns: [{key:"security",label:"Security"},{key:"account",label:"Account"},{key:"shares",label:"Shares",align:"num"},{key:"value",label:"Market Value (Base)",align:"num"},{key:"gain",label:"Unrealized Gain (Base)",align:"num"}], rows }], notes: ["Uses current saved MMEX prices and current holdings; it is not a historical valuation for the selected date range.", "Portfolio cash and security market value are shown separately. Missing saved prices are not estimated."] };
+  }
+});
+
+registerReport({
+  id: "liability-summary",
+  label: "Credit Cards & Loans",
+  description: "Current liability balances and period activity for credit card and loan accounts.",
+  category: "Accounts",
+  accountTypes: ["Credit Card", "Loan"],
+  compute(options, context) {
+    const kinds = new Set(["credit card", "loan"]);
+    const rows = state.accounts.filter(a => kinds.has(String(a.ACCOUNTTYPE).toLowerCase()) && (!options.accountId || String(a.ACCOUNTID) === String(options.accountId))).map(a => {
+      const currency = context.currencyIndex.get(String(a.CURRENCYID));
+      let balance = null;
+      try { balance = toBaseReport(decimalToNumber(accountBalance(a, state.transactions)), currency); } catch {}
+      const activity = context.filtered.included.filter(t => String(t.ACCOUNTID) === String(a.ACCOUNTID));
+      const charges = activity.filter(t => t.TRANSCODE === "Withdrawal").reduce((n,t) => n + (toBaseReport(Number(t.TRANSAMOUNT), currency) || 0), 0);
+      const credits = activity.filter(t => t.TRANSCODE === "Deposit").reduce((n,t) => n + (toBaseReport(Number(t.TRANSAMOUNT), currency) || 0), 0);
+      return { account: a.ACCOUNTNAME, type: a.ACCOUNTTYPE, balance: balance === null ? "—" : formatReportAmount(balance, context.baseCurrency), charges: formatReportAmount(charges, context.baseCurrency), payments: formatReportAmount(credits, context.baseCurrency) };
+    });
+    return { kpis: [kpi("Liability Accounts", String(rows.length))], sections: [{ title: "Current Balances and Period Activity", type: "table", columns: [{key:"account",label:"Account"},{key:"type",label:"Type"},{key:"balance",label:"Current Balance (Base)",align:"num"},{key:"charges",label:"Withdrawals",align:"num"},{key:"payments",label:"Deposits / Payments",align:"num"}], rows }], notes: ["Balances retain MMEX account sign conventions; negative balances represent amounts owed.", "Transfers are excluded from charges and payments. Current balances are as of today, independent of the selected date range."] };
+  }
+});
+
+registerReport({
+  id: "assets-net-worth",
+  label: "Assets & Net Worth",
+  description: "Current MMEX asset values, matching asset accounts, and estimated net worth.",
+  category: "Accounts",
+  accountTypes: ["Asset"],
+  supportsDateRange: false,
+  compute(options, context) {
+    const selectedAccount = options.accountId ? context.accountIndex.get(String(options.accountId)) : null;
+    const accounts = state.accounts.filter(a => String(a.ACCOUNTTYPE).toLowerCase() === "asset" && (!selectedAccount || String(a.ACCOUNTID) === String(selectedAccount.ACCOUNTID)));
+    const linkIndex = buildAssetLinkIndex(new Map(state.transactions.map(t => [String(t.TRANSID), t])), new Date().toISOString().slice(0, 10));
+    const rows = state.assets.filter(asset => !selectedAccount || String(assetAccount(asset, state.accounts)?.ACCOUNTID) === String(selectedAccount.ACCOUNTID)).map(asset => {
+      const account = assetAccount(asset, state.accounts);
+      const currency = account ? context.currencyIndex.get(String(account.CURRENCYID)) : null;
+      const current = computeCurrentValue(asset, linkIndex);
+      const baseValue = account && current !== null ? toBaseReport(current, currency) : null;
+      return { asset: asset.ASSETNAME, type: asset.ASSETTYPE || "—", status: asset.ASSETSTATUS || "—", account: account?.ACCOUNTNAME || "Orphan (excluded)", value: baseValue === null || !Number.isFinite(baseValue) ? "—" : formatReportAmount(baseValue, context.baseCurrency), baseValue, orphan: !account };
+    });
+    const assetTotal = rows.reduce((sum, row) => sum + (row.baseValue ?? 0), 0);
+    const cash = accounts.reduce((sum, account) => {
+      try { const value = toBaseReport(decimalToNumber(accountBalance(account, state.transactions)), context.currencyIndex.get(String(account.CURRENCYID))); return sum + (Number.isFinite(value) ? value : 0); } catch { return sum; }
+    }, 0);
+    const liabilities = state.accounts.filter(a => ["credit card", "loan"].includes(String(a.ACCOUNTTYPE).toLowerCase())).reduce((sum, account) => {
+      try { const value = toBaseReport(decimalToNumber(accountBalance(account, state.transactions)), context.currencyIndex.get(String(account.CURRENCYID))); return sum + (Number.isFinite(value) ? value : 0); } catch { return sum; }
+    }, 0);
+    return { kpis: [kpi("Asset Account Cash", formatReportAmount(cash, context.baseCurrency)), kpi("Matched Asset Values", formatReportAmount(assetTotal, context.baseCurrency)), kpi("Estimated Net Worth", formatReportAmount(cash + assetTotal + liabilities, context.baseCurrency))], sections: [{ title: "Assets", type: "table", columns: [{key:"asset",label:"Asset"},{key:"type",label:"Type"},{key:"status",label:"Status"},{key:"account",label:"Matched Account"},{key:"value",label:"Current Value (Base)",align:"num"}], rows }], notes: ["Asset values follow MMEX linked transaction and automatic revaluation rules. Assets without a same-name Asset account are listed as orphans and excluded from totals.", "Estimated net worth adds Asset account cash, matched asset values, and Credit Card/Loan balances using MMEX balance signs. Investment holdings are excluded; this is not a complete household net worth when investments exist."] };
   }
 });
 

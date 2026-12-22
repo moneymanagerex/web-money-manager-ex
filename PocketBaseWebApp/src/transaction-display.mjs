@@ -58,6 +58,7 @@ function resolveTransactionDisplay(transaction, {
     // Determine Buy vs Sell from SHAREINFO
     if (shareInfo) {
       const sharesMoved = Number(shareInfo.SHARENUMBER);
+      if (!Number.isFinite(sharesMoved)) return fallback();
       if (sharesMoved > 0) {
         return {
           displayType: "Buy",
@@ -85,6 +86,7 @@ function resolveTransactionDisplay(transaction, {
       // No share info available - legacy or incomplete record
       // Use TRANSCODE as hint but mark it clearly
       const isWithdrawal = transaction.TRANSCODE === "Withdrawal";
+      if (!isWithdrawal && transaction.TRANSCODE !== "Deposit") return fallback();
       return {
         displayType: isWithdrawal ? "Stock Purchase" : "Stock Sale",
         cssClass: isWithdrawal ? "type-withdrawal" : "type-deposit",

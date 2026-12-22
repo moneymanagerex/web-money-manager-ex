@@ -108,7 +108,27 @@ test("resolveTransactionDisplay handles legacy stock transactions without SHAREI
   assert.equal(result.underlyingType, "Withdrawal");
 });
 
-test("resolveTransactionDisplay identifies asset Buy transactions", async () => {
+test("resolveTransactionDisplay preserves non-cash stock-linked types without trade details", async () => {
+  const { resolveTransactionDisplay } = await import(modulePath("transaction-display"));
+  const transaction = { TRANSID: 116, TRANSCODE: "Transfer", ACCOUNTID: 1, TOACCOUNTID: 2 };
+  const indexes = {
+    linksByTransaction: new Map([["116", [{ CHECKINGACCOUNTID: 116, LINKTYPE: "Stock", LINKRECORDID: 501 }]]]),
+    stocks: new Map([["501", { STOCKID: 501, SYMBOL: "TSLA" }]])
+  };
+  assert.equal(resolveTransactionDisplay(transaction, indexes).displayType, "Transfer");
+});
+
+test("resolveTransactionDisplay preserves raw type when SHARENUMBER is invalid", async () => {
+  const { resolveTransactionDisplay } = await import(modulePath("transaction-display"));
+  const transaction = { TRANSID: 117, TRANSCODE: "Withdrawal" };
+  const indexes = {
+    linksByTransaction: new Map([["117", [{ CHECKINGACCOUNTID: 117, LINKTYPE: "Stock", LINKRECORDID: 501 }]]]),
+    shareInfoByTransaction: new Map([["117", { SHARENUMBER: "invalid" }]])
+  };
+  assert.equal(resolveTransactionDisplay(transaction, indexes).displayType, "Withdrawal");
+});
+
+test("resolveTransactionDisplay identifies asset Acquire transactions", async () => {
   const { resolveTransactionDisplay } = await import(modulePath("transaction-display"));
   
   const transaction = {
@@ -132,13 +152,13 @@ test("resolveTransactionDisplay identifies asset Buy transactions", async () => 
   
   const result = resolveTransactionDisplay(transaction, indexes);
   
-  assert.equal(result.displayType, "Buy");
+  assert.equal(result.displayType, "Acquire");
   assert.equal(result.cssClass, "type-withdrawal");
   assert.equal(result.context, "House");
   assert.equal(result.underlyingType, "Withdrawal");
 });
 
-test("resolveTransactionDisplay identifies asset Sell transactions", async () => {
+test("resolveTransactionDisplay identifies asset Dispose transactions", async () => {
   const { resolveTransactionDisplay } = await import(modulePath("transaction-display"));
   
   const transaction = {
@@ -162,7 +182,7 @@ test("resolveTransactionDisplay identifies asset Sell transactions", async () =>
   
   const result = resolveTransactionDisplay(transaction, indexes);
   
-  assert.equal(result.displayType, "Sell");
+  assert.equal(result.displayType, "Dispose");
   assert.equal(result.cssClass, "type-deposit");
   assert.equal(result.context, "House");
   assert.equal(result.underlyingType, "Deposit");
@@ -193,7 +213,7 @@ test("resolveTransactionDisplay identifies asset revaluation (self-transfer)", a
   
   const result = resolveTransactionDisplay(transaction, indexes);
   
-  assert.equal(result.displayType, "Revaluation");
+  assert.equal(result.displayType, "Reval");
   assert.equal(result.cssClass, "type-other");
   assert.equal(result.context, "House");
   assert.equal(result.underlyingType, "Transfer");
@@ -532,7 +552,7 @@ test("resolveTransactionDisplay handles asset transfer to different account", as
   
   const result = resolveTransactionDisplay(transaction, indexes);
   
-  assert.equal(result.displayType, "Asset Transfer");
+  assert.equal(result.displayType, "Transfer");
   assert.equal(result.cssClass, "type-transfer");
   assert.equal(result.context, "Vehicle");
 });
