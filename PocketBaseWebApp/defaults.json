@@ -2695,6 +2695,20 @@
       "BASECONVRATE": 1,
       "CURRENCY_SYMBOL": "ZWL",
       "CURRENCY_TYPE": "Fiat"
+    },
+    {
+      "CURRENCYID": 169,
+      "CURRENCYNAME": "Nano",
+      "PFX_SYMBOL": "Ӿ",
+      "SFX_SYMBOL": "",
+      "DECIMAL_POINT": ".",
+      "GROUP_SEPARATOR": ",",
+      "UNIT_NAME": "",
+      "CENT_NAME": "",
+      "SCALE": 1000000,
+      "BASECONVRATE": 1,
+      "CURRENCY_SYMBOL": "XNO",
+      "CURRENCY_TYPE": "Crypto"
     }
   ]
 }
